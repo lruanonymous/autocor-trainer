@@ -1,0 +1,332 @@
+@@ 3.1 | 3.1 | Model-driven telemetry | 12
+~ Devices push structured data, so you stop polling.
+# Why not SNMP
+SNMP **polls**: the server asks every few minutes and the device works to answer each time. Model-driven telemetry (MDT) **pushes**: you subscribe once and the device streams YANG-modelled data. You get finer detail with less load.
+# The parts
+| Part | Job | Example |
+| Data model | Names the data | YANG |
+| Sensor path | Picks the data, as an **XPath** | CPU, five seconds |
+| Subscription | Joins path, rate and destination | ID 101 |
+| Transport | Carries it | gRPC, NETCONF, gNMI |
+| Encoding | Packs it | kvGPB, XML, JSON |
+| Collector | Receives and decodes it | Telegraf |
+| Store and display | Keeps it and shows it | InfluxDB, Prometheus, Grafana |
+The usual open source stack is **T**elegraf, **I**nfluxDB, **G**rafana.
+# Dial-in or dial-out
+| | Dial-in | Dial-out |
+| Who opens the connection | The **collector** | The **device** |
+| Subscription type | Dynamic | Configured |
+| After a reload | Collector must subscribe again | Device reconnects by itself |
+| Typical transport | NETCONF, gNMI | gRPC |
+!trap Name them from the **device's** point of view. Dial-out: the device calls out. Dial-in: the collector dials in to the device.
+# Periodic or on-change
+- **Periodic**: send every interval. Right for counters and CPU, which always change.
+- **On-change**: send only when the value changes. Right for interface state or neighbour state.
+Not every path supports on-change.
+# Configure dial-out on IOS XE
+```ios
+telemetry ietf subscription 101
+ encoding encode-kvgpb
+ filter xpath /process-cpu-ios-xe-oper:cpu-usage/cpu-utilization/five-seconds
+ stream yang-push
+ update-policy periodic 1000
+ receiver ip address 10.10.5.20 57500 protocol grpc-tcp
+!
+netconf-yang
+```
+The period is in **centiseconds**, so 1000 means every **10 seconds**. For on-change, use `update-policy on-change`. Newer releases can also name the receiver and refer to it.
+# Check and fix
+```ios
+show telemetry ietf subscription all
+show telemetry ietf subscription 101 detail
+show telemetry ietf subscription 101 receiver
+```
+- Subscription **Invalid**: the XPath is wrong.
+- Subscription Valid but receiver stuck in **Connecting**: routing, firewall, port or collector is down.
+- Connected but the graph is empty: the collector uses a different encoding or the wrong table name.
+
+@@ 3.2 | 3.2 | Logging to syslog and webhooks | 11
+~ If it is not logged, you cannot explain it later.
+# Severity levels
+| Number | Name | Example |
+| 0 | Emergency | System unusable |
+| 1 | Alert | Act now |
+| 2 | Critical | Hardware failure |
+| 3 | Error | Change failed on a device |
+| 4 | Warning | Retry needed |
+| 5 | Notice | Interface up or down |
+| 6 | Informational | Change completed |
+| 7 | Debug | Every request |
+**Lower is worse.** On IOS XE `logging trap warnings` sends levels 0 to 4 and drops the rest.
+!trap A rule of "send errors" means level 3 **and below in number**. It does not include warnings.
+# Python logging to syslog
+```python
+import logging
+import logging.handlers
+
+log = logging.getLogger("netauto")
+log.setLevel(logging.DEBUG)
+
+syslog = logging.handlers.SysLogHandler(address=("10.10.5.30", 514))
+syslog.setLevel(logging.INFO)
+syslog.setFormatter(logging.Formatter("netauto[%(process)d]: %(levelname)s %(message)s"))
+log.addHandler(syslog)
+
+log.info("change=CHG1042 device=%s action=add_vlan vlan=%s result=ok", "sw1", 20)
+```
+- The **logger** level filters first, then each **handler** has its own level.
+- `log.exception("...")` inside an `except` block logs the message **with the traceback**.
+- `SysLogHandler` uses **UDP** unless you ask for TCP. Port 514 is plain syslog. Syslog over TLS uses TCP port **6514**.
+!trap Python's default level is WARNING. If `log.info()` prints nothing, nobody set the level.
+# Sending to a webhook
+A webhook is an HTTP POST to a URL when something happens. It is ideal for a chat space or a ticket system.
+```python
+import logging
+import os
+import requests
+
+class WebexHandler(logging.Handler):
+    def emit(self, record):
+        try:
+            requests.post(
+                "https://webexapis.com/v1/messages",
+                headers={"Authorization": f"Bearer {os.environ['WEBEX_TOKEN']}"},
+                json={"roomId": os.environ["ROOM_ID"], "text": self.format(record)},
+                timeout=5,
+            )
+        except requests.RequestException:
+            self.handleError(record)
+
+alerts = WebexHandler(level=logging.ERROR)
+logging.getLogger("netauto").addHandler(alerts)
+```
+Send **everything** to syslog and only **errors** to the chat. People ignore a noisy channel. A webhook failure must never stop the change itself, so catch it and use a short timeout.
+# Receiving a webhook safely
+Check a **signature** or shared secret before you trust the body. Webex signs the raw body with HMAC-SHA1 in `X-Spark-Signature`. Meraki puts your shared secret inside the payload. Answer 200 quickly and do slow work afterwards, or the sender may time out and retry.
+# What to log
+Log who, what, which device, change ID, result and duration. Use a **correlation ID** so that one change can be followed across devices. Never log passwords, tokens or full `Authorization` headers.
+
+@@ 3.3 | 3.3 | Diagnosing from logs and output | 11
+~ Turn an error message into a cause.
+# Work down the layers
+1. **Reach it**: can the automation host open the port?
+2. **Trust it**: is the certificate or SSH key accepted?
+3. **Log in**: are the credentials right?
+4. **Be allowed**: does the account have the privilege?
+5. **Speak it**: is the payload valid for this model and version?
+6. **Apply it**: did the device accept the config?
+The error tells you which layer you are on, so you can skip the ones above it.
+# Messages and meanings
+| Message | Layer | Likely cause |
+| `Connection refused` | Reach | Host is up, service is not listening |
+| `Connection timed out` | Reach | Firewall, routing or wrong IP |
+| `Name or service not known` | Reach | DNS |
+| `CERTIFICATE_VERIFY_FAILED` | Trust | Unknown CA, expired or wrong name |
+| `401 Unauthorized` | Log in | Bad or expired credentials |
+| `403 Forbidden` | Be allowed | Role or privilege too low |
+| `400 malformed-message` | Speak | Wrong key or module name |
+| `429` | Speak | Too fast |
+| `JSONDecodeError` | Speak | You got HTML or an empty body, not JSON |
+!tip **Refused** means something answered and said no. **Timed out** means nothing answered. Refused on 830 usually means `netconf-yang` is not configured.
+# Reading Ansible output
+```text
+fatal: [sw2]: UNREACHABLE! => {"msg": "Failed to connect to the host via ssh"}
+fatal: [sw3]: FAILED! => {"msg": "% Invalid input detected at '^' marker."}
+
+PLAY RECAP
+sw1 : ok=4 changed=0 unreachable=0 failed=0
+sw2 : ok=0 changed=0 unreachable=1 failed=0
+sw3 : ok=2 changed=1 unreachable=0 failed=1
+```
+- sw1 was **already correct**. `changed=0` is success, not a problem.
+- sw2 was never reached. Look at the network or SSH, not the playbook.
+- sw3 was reached and changed **once** before it failed, so it is now **half configured**.
+More detail: `-vvv`. It shows connection attempts and module arguments.
+# Reading a Python traceback
+Read the **last line first**: it names the error. Then go up to the last line that is **your** file.
+```text
+  File "deploy.py", line 31, in push
+    vlan = payload["vlans"][0]["id"]
+KeyError: 'vlans'
+```
+The payload has no `vlans` key. Print `payload.keys()` or log the body. Often it is an error message from the API that nobody checked.
+# Correlate by time
+Compare the automation log with device syslog around the same second. This only works if everything uses **NTP** and the same time zone, ideally UTC. `%SYS-5-CONFIG_I` on a device shows who changed the config and from where.
+
+@@ 3.4 | 3.4 | Change validation with pyATS | 13
+~ Snapshot, change, snapshot, compare.
+# The pieces
+**pyATS** is the test framework. **Genie** is the library on top of it that parses CLI output into structured data. A **testbed** file lists the devices.
+```yaml testbed.yml
+testbed:
+  name: campus
+  credentials:
+    default:
+      username: "%ENV{PYATS_USER}"
+      password: "%ENV{PYATS_PASS}"
+devices:
+  sw1:
+    os: iosxe
+    type: switch
+    connections:
+      cli:
+        protocol: ssh
+        ip: 10.0.0.11
+```
+Credentials come from environment variables with `%ENV{}`. Check the file with `pyats validate testbed testbed.yml`.
+!trap The device key should match the real **hostname**, because pyATS uses it to recognise the prompt. `--learn-hostname` is the way around it.
+# The command line workflow
+```bash
+pyats learn ospf interface --testbed-file testbed.yml --output before
+
+ansible-playbook site.yml
+
+pyats learn ospf interface --testbed-file testbed.yml --output after
+
+pyats diff before after --output diffs
+```
+| Command | What it does |
+| `pyats learn <feature>` | Runs several show commands and builds one model of the feature |
+| `pyats parse "<command>"` | Parses **one** show command |
+| `pyats diff A B` | Compares two snapshots |
+| `pyats run job job.py` | Runs test scripts and reports pass or fail |
+| `pyats create testbed` | Builds a testbed file |
+| `pyats validate testbed` | Checks a testbed file |
+# Reading a diff
+```text diff output
+--- before/ospf_iosxe_sw1_ops.txt
++++ after/ospf_iosxe_sw1_ops.txt
+info:
+ vrf:
+  default:
+-   neighbors:
+-    2.2.2.2:
+-     state: full
+```
+A minus sign is something that existed **before** and is gone **now**. Here the change lost an OSPF neighbour, so roll back. For learned features, `diff` already ignores many values such as counters and uptime. Add more with `--exclude`.
+!trap `pyats diff` only reports. It ends with exit code 0 even when it finds differences, so it cannot stop a pipeline. Use a test script for that.
+# A test script
+```python tests/test_ospf.py
+from pyats import aetest
+
+class CommonSetup(aetest.CommonSetup):
+    @aetest.subsection
+    def connect(self, testbed):
+        testbed.connect(log_stdout=False)
+
+class OspfNeighbors(aetest.Testcase):
+    @aetest.test
+    def neighbours_are_full(self, testbed):
+        out = testbed.devices["sw1"].parse("show ip ospf neighbor")
+        for intf, data in out["interfaces"].items():
+            for nbr, info in data["neighbors"].items():
+                assert info["state"].startswith("FULL"), f"{nbr} on {intf}"
+
+class CommonCleanup(aetest.CommonCleanup):
+    @aetest.subsection
+    def disconnect(self, testbed):
+        testbed.disconnect()
+```
+The order is always **CommonSetup, Testcases, CommonCleanup**. Within a testcase: `@aetest.setup`, `@aetest.test`, `@aetest.cleanup`.
+# In the pipeline
+Take the `before` snapshot in prevalidation and pass it on as an artifact. After deploy, take `after` and compare. A failed test gives a non-zero exit code, which fails the job and can trigger a rollback job with `when: on_failure`.
+
+@@ 3.5 | 3.5 | Getting and installing a CA-signed certificate | 10
+~ Six steps in a fixed order. Expect an ordering question.
+# The process
+1. Generate a **key pair** on the server.
+2. Create a **certificate signing request** (CSR) with the names and the public key.
+3. Send the CSR to the **CA**. The private key stays with you.
+4. The CA checks that you control the name, then **signs** and returns the certificate.
+5. **Install** the certificate, any intermediate certificates and the private key.
+6. **Verify**, then schedule **renewal** before it expires.
+# With OpenSSL
+```bash
+openssl genrsa -out nso.key 3072
+chmod 600 nso.key
+
+openssl req -new -key nso.key -out nso.csr \
+  -subj "/C=US/O=Example/CN=nso.example.com" \
+  -addext "subjectAltName=DNS:nso.example.com,DNS:nso"
+
+openssl req -in nso.csr -noout -text       # check the CSR
+openssl x509 -in nso.crt -noout -dates     # check the signed cert
+openssl s_client -connect nso.example.com:443 -showcerts
+```
+!trap Clients check the **Subject Alternative Name** (SAN), not only the common name. A certificate without the right SAN is rejected even if the CN matches.
+# On IOS XE
+```ios
+crypto key generate rsa label WEB modulus 3072
+!
+crypto pki trustpoint CORP
+ enrollment terminal
+ subject-name CN=sw1.example.com
+ subject-alt-name sw1.example.com
+ rsakeypair WEB
+ revocation-check crl
+!
+crypto pki authenticate CORP          ! paste the CA certificate
+crypto pki enroll CORP                ! prints the CSR
+crypto pki import CORP certificate    ! paste the signed certificate
+!
+ip http secure-trustpoint CORP
+```
+**Authenticate** installs the CA's certificate. **Enroll** creates your request. **Import** installs your signed certificate. Then point HTTPS at the trustpoint.
+# The chain
+Root CA signs an intermediate CA, which signs your certificate. The server must send its own certificate **and the intermediates**. The client already has the root.
+| Error | Cause |
+| `unable to get local issuer certificate` | Missing intermediate, or the client does not trust the CA |
+| `certificate has expired` | Renew it, and check the clock |
+| `hostname mismatch` | SAN does not contain the name you used |
+| `self-signed certificate` | It was never signed by a CA |
+A private key that does not match the certificate stops the web server from starting. Compare them with `openssl x509 -noout -pubkey` and `openssl pkey -pubout`.
+# Automate it
+**ACME** is the protocol behind Let's Encrypt. It proves control of a name with an HTTP or DNS challenge and renews without people. On network devices, **SCEP** and **EST** do a similar job with an enterprise CA.
+
+@@ 3.6 | 3.6 | Secure coding for automation | 12
+~ Your script holds the keys to the whole network.
+# Validate input
+Treat everything from outside as hostile: forms, chat messages, files, API replies and LLM output. Use an **allow list**, which says what is permitted.
+```python
+import ipaddress
+import re
+
+def clean_vlan(value):
+    vlan = int(value)                    # ValueError if not a number
+    if not 1 <= vlan <= 4094:
+        raise ValueError(f"VLAN out of range: {vlan}")
+    return vlan
+
+def clean_name(value):
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", value):
+        raise ValueError("bad VLAN name")
+    return value
+
+def clean_ip(value):
+    return str(ipaddress.ip_address(value))
+```
+!trap `re.match` checks only the **start** of the string, so `USERS\nno router ospf 1` would get through a loose pattern. Use `re.fullmatch`.
+# Injection
+```python
+import subprocess
+
+def ping(host):
+    # unsafe: subprocess.run(f"ping -c 1 {host}", shell=True)
+    return subprocess.run(["ping", "-c", "1", host], check=False)
+```
+With `shell=True`, a host of `10.0.0.1; rm -rf /` runs both commands. Pass a **list** and leave the shell out. In the same way, use `yaml.safe_load`, never `yaml.load` with an unsafe loader, and never call `eval` on input.
+# Secrets
+| Where | Verdict |
+| In the code or the repo | Never |
+| Environment variable | Acceptable, visible to the process |
+| Encrypted file (Ansible Vault, SOPS) | Good, now protect the key |
+| Secrets manager (HashiCorp Vault and similar) | Best: access control, audit, rotation, short life |
+If a secret reaches Git: **rotate it first**. Deleting the line, or even rewriting history, does not help once somebody may have copied it. Then add a scanner such as Gitleaks to the pipeline to catch the next one.
+# Authentication and authorisation
+- Give each tool its own **service account** with the **least privilege** it needs.
+- Prefer short-lived tokens over static passwords.
+- Require authentication on every endpoint of your own API or webhook receiver.
+- Compare secrets with `hmac.compare_digest` to avoid timing leaks.
+- Keep TLS verification **on**.
+# Fail safely
+Show the user a general message and put the detail in the log. Never return a traceback or a config containing passwords. If validation fails, make **no** change. Scan dependencies with `pip-audit` and keep them pinned.

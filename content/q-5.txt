@@ -1,0 +1,1207 @@
+? 1.1-101 3
+The first task changes the router and notifies a handler that saves the configuration. The next task fails on that router. A week later the router reloads and the change is gone. Why?
++ Handlers do not run on a host that failed later in the play
+- Handlers run before the tasks, so there was nothing to save
+- Handlers run only when the play is started with `--check`
+- Handlers save the startup configuration over the running one
+! The router was changed but never saved. Use `--force-handlers`, or `save_when: changed` on the `ios_config` task itself.
+@ ans-errors | by default the handler does *not* run on that host
+
+? 1.1-102 3
+What does this output tell you about the change to sw4?
+```text
+TASK [Push ACL] ********* fatal: [sw4]: FAILED!
+TASK [Restore ACL] ****** changed: [sw4]
+TASK [Record result] **** ok: [sw4]
+sw4 : ok=2 changed=1 unreachable=0 failed=0 rescued=1
+```
++ The push failed and a `rescue` task put the old ACL back
+- The push failed at first and worked when it was tried again
+- The push worked, but the ACL was not saved to the startup file
+- The push was skipped, because the ACL was already correct
+! `rescued=1` counts the failure that `rescue` handled, so `failed` is 0. A pipeline that only looks at `failed` would report success, so end the rescue with a `fail` task if the job must stop.
+@ ans-blocks | If any tasks in the block return ``failed``, the ``rescue`` section executes tasks to recover from the error.
+
+? 1.1-103 2
+A play runs against 50 switches. It must open **one** change ticket through a REST API before the first switch is touched. Which keywords belong on the ticket task?
++ `run_once: true` and `delegate_to: localhost`
+- `serial: 1` and `connection: network_cli`
+- `throttle: 1` and `delegate_to: localhost`
+- `when: inventory_hostname == 'localhost'`
+! `throttle: 1` would open 50 tickets, one after the other. The `when` condition is never true, because the play has only switches.
+@ ans-strategies | If you want a task to run only on the first host in your batch of hosts, set ``run_once`` to true on that task
+
+? 1.1-201 3
+A nightly job must report every switch whose running configuration differs from the approved file in Git. It must not change anything. Which task does this when you run it with `--check --diff`?
++ `ios_config` with `diff_against: intended` and `intended_config`
+- `ios_config` with `diff_against: startup` and `save_when: always`
+- `ios_config` with `src` and `match: none`
+- `ios_command` with `show archive config differences`
+! `intended` compares the device with a file that you supply. `startup` only shows changes that nobody has saved yet.
+@ ios-config | the module will return the diff of the running-config against the configuration provided in the
+
+? 1.1-202 2
+A report needs one line per switch with its name and serial number. The play has `gather_facts: false`. Which tasks work?
++ `ios_facts`, then `debug` with `ansible_net_serialnum`
+- `ios_facts`, then `debug` with `ansible_serial_number`
+- `ios_config`, then `debug` with `ansible_net_serialnum`
+- `ios_ping`, then `debug` with `ansible_net_serialnum`
+! `ios_facts` returns its values with the prefix `ansible_net_`. The other modules do not collect facts.
+@ ios-facts | The serial number of the remote device
+
+? 1.1-203 3
+sw9 is powered off. The play has a `block` with a `rescue` that sends an alert, but no alert arrives for sw9. Why?
++ An unreachable host does not trigger `rescue`
+- A `rescue` needs `ignore_errors: true` on the block
+- A `rescue` runs only for the first host in the play
+- An unreachable host is retried until the play ends
+! `rescue` handles tasks that return failed. UNREACHABLE is a different result, so check it in the recap or test reachability in an earlier play.
+@ ans-blocks | unreachable hosts do not trigger the ``rescue`` or ``always`` sections of a block
+
+? 1.2-101 3
+A nightly job runs `terraform plan -detailed-exitcode` on an unchanged repository. It returns exit code **2**. What does the job know?
++ The plan worked, and the network differs from the code
+- The plan failed, and the error is in the job log
+- The plan worked, and there is nothing to change
+- The plan was refused, because the state is locked
+! 0 means no changes, 1 is an error and 2 means that changes are pending. With unchanged code, that is drift.
+@ tf-plan | `-detailed-exitcode` - Returns a detailed exit code when the command exits.
+
+? 1.2-102 3
+A colleague changes one line in this block. What will `terraform plan` do?
+```hcl
+resource "iosxe_interface_vlan" "mgmt" {
+  name = 900   # was 99, and a new name forces replacement
+  lifecycle { prevent_destroy = true }
+}
+```
++ The plan fails, because replacing it means destroying it
+- The plan works, and interface 99 stays beside interface 900
+- The plan works, and interface 99 is replaced by interface 900
+- The plan fails, because `lifecycle` needs a state lock
+! Replacement is destroy and create, so `prevent_destroy` stops it. That is what you want for a management interface.
+@ tf-resource | The `prevent_destroy` argument instructs Terraform to reject plans to destroy the resource.
+
+? 1.2-103 2
+Terraform applied VLANs with the IOS XE provider and reported success. After a power cut the switch comes back without them. Which addition fixes this?
++ An `iosxe_save_config` resource
+- A `lifecycle` block with `ignore_changes`
+- A `terraform refresh` after each apply
+- A remote backend that has state locking
+! The provider changes the running configuration. Saving it is a separate step, as it is with RESTCONF.
+@ iosxe-save | the equivalent of doing a `copy running-config startup-config` in the device CLI
+
+? 1.2-201 2
+You rename a resource in the code from `iosxe_vlan.v20` to `iosxe_vlan.users`. Nothing else changes. The plan wants to destroy one VLAN and create one. What avoids this?
++ A `moved` block from the old address to the new one
+- A `depends_on` from the new resource to the old one
+- A `terraform init -upgrade` before the next plan
+- A `count = 1` on the resource with the new name
+! Terraform tracks resources by address, so a new name looks like a new resource. `moved` tells it that they are the same object.
+@ tf-moved | You can use a `moved` block to update a resource address without destroying it.
+
+? 1.2-202 3
+Which address and mask does this give the gateway if `var.net` is `10.4.8.0/22`?
+```hcl
+ipv4_address      = cidrhost(var.net, 1)
+ipv4_address_mask = cidrnetmask(var.net)
+```
++ 10.4.8.1 with 255.255.252.0
+- 10.4.8.1 with 0.0.3.255
+- 10.4.8.0 with 255.255.252.0
+- 10.4.9.1 with 255.255.255.0
+! `cidrhost` counts from the network address, so 1 is the first usable host. `cidrnetmask` returns a subnet mask, not a wildcard.
+@ tf-cidrhost | calculates a full host IP address for a given host number
+
+? 1.2-203 3
+Another team adds NTP servers to an object that Terraform also manages. Each apply removes them. The teams agree that Terraform must keep the object but leave NTP alone. What do you add?
++ `ignore_changes` with the NTP attribute
+- `prevent_destroy = true` on the object
+- `terraform plan -refresh=false` in the job
+- `create_before_destroy = true` on the object
+! `ignore_changes` leaves named attributes out of updates. `-refresh=false` would hide every other change as well.
+@ tf-resource | specifies a list of resource attributes for Terraform to ignore when planning updates
+
+? 1.3-101 3
+A script creates VLANs with POST to `.../native/vlan`. The first run works. The second run stops at the first VLAN with 409. How do you make the script safe to run twice?
++ Send a PATCH or a PUT to each `vlan-list=<id>`
+- Send a DELETE to the container before each run
+- Send the same POST with `?content=config` added
+- Send the POST again until it returns a 201 code
+! POST means "create", so an existing entry is a conflict. PUT and PATCH on the entry give the same end result every time. Deleting first would cut off users.
+@ rfc8040 | If the data resource already exists, then the POST request MUST fail and a "409 Conflict" status-line MUST be returned.
+
+? 1.3-102 3
+Which body adds network 10.3.0.0/16 to OSPF process 1 on IOS XE?
++ `{"id": 1, "network": [{"ip": "10.3.0.0", "wildcard": "0.0.255.255", "area": 0}]}`
+- `{"id": 1, "network": [{"ip": "10.3.0.0", "netmask": "255.255.0.0", "area": 0}]}`
+- `{"id": 1, "network": {"ip": "10.3.0.0", "wildcard": "0.0.255.255", "area": 0}}`
+- `{"id": 1, "network": [{"prefix": "10.3.0.0/16", "area": 0}]}`
+! `network` is a list, so it is an array. Its keys are `ip` and `wildcard`, as on the command line.
+@ test | the IOS XE 17.18 YANG model
+
+? 1.3-103 2
+A script sends the same PUT to `vlan-list=30` twice. The first reply is 201 and the second is 204. What do you conclude?
++ The first call created VLAN 30 and the second replaced it
+- The first call created VLAN 30 and the second was refused
+- The first call was queued and the second one committed it
+- The first call failed without notice and the second fixed it
+! Both are success codes. That is why PUT is idempotent: the end state is the same after one call or ten.
+@ rfc8040 | If the PUT request creates a new resource, a "201 Created" status-line is returned.
+
+? 1.3-201 2
+A backup script needs only what an engineer configured on the interfaces, without counters or link state. Which request fits?
++ `GET .../ietf-interfaces:interfaces?content=config`
+- `GET .../ietf-interfaces:interfaces?content=nonconfig`
+- `GET .../ietf-interfaces:interfaces?depth=config`
+- `GET .../ietf-interfaces:interfaces-state?content=all`
+! `content` takes `config`, `nonconfig` or `all`. `depth` takes a number of levels.
+@ rfc8040 | Return only configuration descendant data nodes
+
+? 1.3-202 3
+What is the result of this PATCH?
+```http
+PATCH /restconf/data/Cisco-IOS-XE-native:native/ip/access-list
+{"Cisco-IOS-XE-native:access-list": {
+  "Cisco-IOS-XE-acl:extended": [{"name": "MGMT",
+    "access-list-seq-rule": [{"sequence": "15", "ace-rule": {
+      "action": "permit", "protocol": "tcp",
+      "ipv4-address": "10.9.0.0", "mask": "0.0.255.255",
+      "dst-any": [null], "dst-eq": 22}}]}]}}
+```
++ MGMT gets entry 15, and its other entries stay
+- MGMT keeps only entry 15, and the others are lost
+- MGMT is not changed until a commit has been sent
+- MGMT is rejected, because `mask` holds a wildcard
+! PATCH merges into the list by its key, here `sequence`. In this model the leaf is called `mask`, but its value is a wildcard.
+@ test | the IOS XE 17.18 YANG model
+
+? 1.3-203 3
+A script removes a loopback with DELETE. On some routers the loopback does not exist, and the script stops with 404. The goal is "loopback is gone everywhere". What do you change?
++ Treat 404 on this DELETE as success
+- Send the DELETE to the whole list instead
+- Create the loopback first, then delete it
+- Repeat the DELETE until it returns a 204
+! The wanted state is already true, so 404 is fine here. Deleting the list would remove every loopback.
+@ logic |
+
+? 1.4-101 3
+Which statement about this function is right?
+```python
+def push(m, xml):
+    with m.locked("candidate"):
+        m.discard_changes()
+        m.edit_config(target="candidate", config=xml)
+        m.validate("candidate")
+        m.commit()
+```
++ If `validate` raises an error, the running config stays as it was
+- If `validate` raises an error, the running config is half changed
+- If `edit_config` works, the change is live before `commit` runs
+- If the lock is held elsewhere, the function waits until it is free
+! All edits go to the candidate. Only `commit` touches the running configuration. The lock call fails at once when another session holds it.
+@ netconf | The candidate datastore provides a temporary work space
+
+? 1.4-102 3
+A script collects serial numbers from 300 devices. What does this pattern do when sw7 is offline?
+```python
+with ThreadPoolExecutor(max_workers=20) as pool:
+    jobs = {pool.submit(get_serial, h): h for h in hosts}
+    for job in as_completed(jobs):
+        try:
+            rows.append((jobs[job], job.result()))
+        except Exception as err:
+            failed.append((jobs[job], str(err)))
+```
++ sw7 goes into `failed`, and the other devices are collected
+- sw7 stops the loop, and later devices are not collected
+- sw7 goes into `rows` with the value `None` as its serial
+- sw7 blocks its thread, so only 19 devices are collected
+! `job.result()` raises the error from the thread again, inside the `try`. So one bad device costs one row in `failed`.
+@ py-futures | If the call raised an exception, this method will raise the same exception.
+
+? 1.4-201 3
+`send_config_set` ran without an exception, but the OSPF network is missing on the router. The output holds `% Invalid input detected`. What should the script do?
++ Check the output, for example with `error_pattern`
+- Raise `read_timeout`, so that the router can finish
+- Send each line again until the message disappears
+- Use `send_command` for all the configuration lines
+! Over SSH the router answers with text, not with a status code. Netmiko raises an error for a bad line only if you give it a pattern.
+@ netmiko | Regular expression pattern to detect config errors in the
+
+? 1.4-202 2
+What does `todo` contain?
+```python
+have = {"Gi1": "UPLINK", "Gi2": "PRINTER"}
+want = {"Gi1": "UPLINK", "Gi2": "CAMERA", "Gi3": "AP"}
+todo = {k: v for k, v in want.items() if have.get(k) != v}
+```
++ `{'Gi2': 'CAMERA', 'Gi3': 'AP'}`
+- `{'Gi2': 'PRINTER'}`
+- `{'Gi3': 'AP'}`
+- `{'Gi1': 'UPLINK'}`
+! It keeps what is different or missing. `have.get("Gi3")` gives `None`, which is not equal to `"AP"`.
+@ test | Python
+
+? 1.5-101 3
+A company runs 40 ACI tenants. They are created and removed often, and every change must show a preview for approval. Two engineers know Python and none knows Ansible or Terraform. The deadline is three months away. What do you recommend?
++ Terraform with the ACI provider and a review of each plan
+- A Python application that keeps its own record of all tenants
+- Ansible in check mode, with a playbook to remove each tenant
+- A no-code tool, as nobody in the team knows Terraform yet
+! Lifecycle plus preview is what Terraform does. The Python option would mean writing state and planning yourself. Three months is enough to learn HCL.
+@ tf-intro | lets you build, change, and version cloud and on-prem resources safely and efficiently
+
+? 1.5-201 3
+A help desk wants a button that opens a guest port for one day. It needs a ticket number, a change on one switch and a chat message. The help desk has no programmers. Volume is five a week. What fits best?
++ A low-code workflow with an approval step
+- A Terraform module and one plan for each port
+- A Python web portal with its own user database
+- An Ansible playbook that the help desk edits
+! Few steps, ready-made connectors, low volume and no programmers all point to low-code. A portal would cost more to build and to maintain.
+@ workflows | low-code/no-code network automation tool
+
+? 1.6-101 3 1.6a
+A script reads 2,600 devices from a Meraki organization. It runs alone, but still gets some 429 replies. What is wrong?
+```python
+with ThreadPoolExecutor(max_workers=50) as pool:
+    list(pool.map(lambda s: requests.get(
+        f"{BASE}/devices/{s}", headers=H, timeout=10), serials))
+```
++ 50 parallel workers send more than 10 requests each second
+- 50 parallel workers need 50 different keys for the same API
+- `pool.map` sends every request twice when a reply is slow
+- `timeout=10` tells the server to accept only 10 requests
+! The budget is for the whole organization. Use fewer workers, obey `Retry-After`, or read all devices with one paginated organization call.
+@ meraki-rate | You can make up to 10 requests per second per organization
+
+? 1.6-102 3 1.6b
+A script logs in to SD-WAN Manager and reads devices without trouble. Its first POST fails with 403. What is missing?
++ The `X-XSRF-TOKEN` header
+- The `JSESSIONID` cookie
+- The `X-Auth-Token` header
+- The `Authorization` header
+! Reading works, so the session cookie is there. SD-WAN Manager also wants the XSRF token for calls that change something.
+@ sdwan-auth | For POST requests, the user also needs to provide the matching XSRF token.
+
+? 1.6-103 2 1.6b
+A batch job talks to Catalyst Center for three hours. It gets one token at the start. What do you expect?
++ Calls fail with 401 after about one hour
+- Calls work, as each call renews the token
+- Calls fail with 429 after about one hour
+- Calls work until the script logs out
+! The token lives for 60 minutes. Catch the 401, get one new token and repeat the call.
+@ cc-auth | The lifetime of a token is 60 minutes.
+
+? 1.6-201 3 1.6a
+`GET /ers/config/endpoint?size=500` on ISE does not work as the author hoped. There are 1,700 endpoints. What is the right plan?
++ Ask for 100 per page and read pages 1 to 17
+- Ask for 100 per page and read pages 0 to 16
+- Ask for 500 per page and read pages 1 to 4
+- Ask for 20 per page and read pages 0 to 84
+! ISE returns at most 100 resources per page, and the first page is 1. On ACI the first page is 0, which is easy to mix up.
+@ ise-pages | Max resources per page cannot be more then 100 resources.
+
+? 1.6-202 3 1.6a
+Which failure does this client handle **badly**?
+```python
+for wait in (1, 2, 4):
+    r = s.post(url, json=body, timeout=10)
+    if r.status_code < 400:
+        break
+    time.sleep(wait)
+```
++ A 400 because of a wrong body, as it is sent three times
+- A 503 because of a restart, as it waits longer each time
+- A 429 because of the rate limit, as it waits before a retry
+- A 201 because of a new object, as it ends the loop at once
+! A 4xx error other than 429 will not get better by itself. Stop at once and show the message. Retry only what is temporary.
+@ logic |
+
+? 1.6-203 2 1.6a
+Why does this version need fewer handshakes than 1,000 calls to `requests.get`?
+```python
+with requests.Session() as s:
+    s.headers["X-Auth-Token"] = token
+    for d in devices:
+        s.get(f"{BASE}/network-device/{d}", timeout=10)
+```
++ The session keeps the TCP connection open and uses it again
+- The session sends all of the calls in one single request
+- The session stores each reply and does not ask twice
+- The session changes to HTTP without TLS after the login
+! Persistent connections save a TCP and TLS setup for every call. The header also has to be set only once.
+@ requests-session | the underlying TCP connection will be reused
+
+? 2.1-101 3
+main has commits A-B-E. feature has A-B-C-D. You merge feature into main without options, and there is no conflict. How many commits does main contain afterwards?
++ 6, as both sides moved and Git adds a merge commit
+- 5, as Git places C and D directly after E
+- 4, as Git joins C and D in one single commit
+- 3, as Git changes only the files and not the history
+! A, B, C, D, E and the merge commit. Git cannot fast-forward, because main has E, which feature does not have.
+@ test | real Git
+
+? 2.1-102 3
+On your laptop, `git push` is rejected with "non-fast-forward". A colleague pushed to the same branch an hour ago. What do you do?
++ Fetch and merge the remote branch, then push
+- Push again with `--force` to finish the job
+- Reset the branch to `HEAD~1` and push again
+- Delete the remote branch and push it as new
+! Your branch does not contain the colleague's commit yet. A forced push would remove that commit from the shared branch.
+@ git-push |
+
+? 2.1-103 2
+The fix for an ACL is commit `c3f9e21` on `main`. The production branch `release-4` is 60 commits behind and must get only this fix. Put the steps in order.
+# `git switch release-4`
+# `git cherry-pick -x c3f9e21`
+# Run the tests on `release-4`
+# `git push origin release-4`
+! `-x` writes the original hash into the message, so people can trace the fix. A merge would bring all 60 commits.
+@ git-cherry-pick | cherry picked from commit
+
+? 2.1-201 3
+A merge conflict appears in `group_vars/all.yml`. You open the file, choose the right VLAN, save it and run `git commit`. Git refuses. What did you forget?
++ `git add group_vars/all.yml`
+- `git merge --continue --force`
+- `git checkout group_vars/all.yml`
+- `git stash group_vars/all.yml`
+! Adding the file marks the conflict as resolved. `git checkout` of the file would throw away your edit.
+@ test | real Git
+
+? 2.1-202 3
+`main` is at commit E and was pushed. You want the file `site.yml` as it was in commit B, and all other files as they are now. Which command starts this?
++ `git checkout B -- site.yml`
+- `git reset --hard B`
+- `git checkout B`
+- `git revert B`
+! With a path, `checkout` copies one file from that commit and stages it. You then commit it. The others change the whole branch, leave the branch, or undo what B did.
+@ test | real Git
+
+? 2.1-203 2
+A pipeline deployed merge request 81 and the network broke. The merge commit is the newest commit on `main`, which others use. What gives you a fast rollback that others can see in the history?
++ `git revert -m 1 HEAD`, then push
+- `git reset --hard HEAD~1`, then a forced push
+- `git checkout HEAD~1`, then push
+- `git merge --abort`, then push
+! The revert is a normal new commit, so the pipeline runs for it as for any change. `--abort` works only during an unfinished merge.
+@ git-revert |
+
+? 2.2-101 3
+Which change repairs this job?
+```text
+$ pip install -r requirements.txt
+Successfully installed ansible-core-2.19.0
+$ ansible-playbook site.yml --syntax-check
+ERROR! couldn't resolve module/action 'cisco.ios.ios_vlans'
+```
++ Run `ansible-galaxy collection install` in the job
+- Pin `ansible-core` to the newest 2.19 release
+- Add the switch to the inventory of the runner
+- Give the job more memory for the syntax check
+! `ansible-core` holds only built-in modules. Collections come from `requirements.yml`, and they must be installed in the same container.
+@ ans-collections |
+
+? 2.2-102 3
+The post-validation job fails, but every device is healthy. What is the cause?
+```text
+$ pytest tests/test_ospf.py
+>   assert len(neighbors) == 4
+E   AssertionError: assert 5 == 4
+Note: change CHG-118 adds one OSPF neighbour
+```
++ The test still expects the state before the change
+- The change was not deployed to all of the devices
+- The test library is not compatible with OSPF data
+- The runner used the wrong inventory for this job
+! The change adds a neighbour, so 5 is right and the test is out of date. Update the expected value in the same merge request as the change.
+@ logic |
+
+? 2.2-201 3
+Two jobs install from the same file. The job from Monday works and the one from Tuesday fails. What do the logs show?
+```text
+Mon: Successfully installed ncclient-0.6.15 lxml-5.2.1
+Tue: Successfully installed ncclient-0.7.0  lxml-6.0.0
+Tue: ImportError: cannot import name 'Session'
+```
++ Unpinned packages moved to newer, incompatible versions
+- The cache of the runner was deleted during the night
+- The Python version in the image is older on Tuesday
+- The file `requirements.txt` was not found on Tuesday
+! Compare the version lines first. Pin the versions that worked, then test the upgrade in its own merge request.
+@ pip-pins | protects you from bugs or incompatibilities in newly released versions
+
+? 2.2-202 2
+A pipeline fails only in the job `deploy`, with "Host key verification failed". The same playbook works on your laptop. Why?
++ The clean container has no `known_hosts` entry
+- The container uses an older version of YAML
+- The playbook has a syntax error on line one
+- The runner has no route to the GitLab server
+! Your laptop learned the key long ago. Give the job the known host keys, for example from a CI/CD variable. Do not turn the check off.
+@ gl-ssh |
+
+? 2.3-101 3
+Two merge requests are merged within a minute. Their deploy jobs push to the same switches at the same time and disturb each other. Which keyword prevents this?
++ `resource_group: production`
+- `needs: [prevalidation]`
+- `interruptible: true`
+- `parallel: 2`
+! Jobs in one resource group run one at a time, also across pipelines. `interruptible` could cancel a deploy in the middle.
+@ gl-resource | To ensure that a `deploy` job runs once at a time
+
+? 2.3-102 3
+What is the problem with this pipeline?
+```yaml
+stages: [build, deploy, prevalidation, postvalidation]
+deploy:
+  stage: deploy
+  script: ansible-playbook site.yml
+dry_run:
+  stage: prevalidation
+  script: ansible-playbook site.yml --check --diff
+```
++ The dry run comes after the change is live
+- The dry run needs an `image` of its own
+- The deploy job must have the name `build`
+- The deploy job has no list of artifacts
+! Stages run in the order of the `stages` list. Move `prevalidation` before `deploy`.
+@ gl-yaml |
+
+? 2.3-103 2
+Match the need to the GitLab keyword.
+Hand a plan file to a later job => `artifacts`
+Speed up `pip install` in each run => `cache`
+Run a job on a special runner => `tags`
+Undo the change if validation fails => `when: on_failure`
+! A cache may be missing at any time, so never use it for a file that a later job needs.
+@ gl-cache |
+
+? 2.3-201 3
+Which event starts the deploy job?
+```yaml
+deploy:
+  stage: deploy
+  script: ansible-playbook site.yml
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+      when: never
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      when: manual
+```
++ A click in a pipeline for a push to `main`
+- A click in a scheduled pipeline on `main`
+- A push to `main`, without any click at all
+- A push to a feature branch, after a click
+! Rules are read in order and the first match decides. A scheduled run on `main` matches the first rule, so the job is left out.
+@ gl-yaml | Rules are evaluated in order.
+
+? 2.3-202 3
+The last stage of a pipeline is below. What is the weak point?
+```yaml
+postvalidation:
+  stage: postvalidation
+  script:
+    - pyats learn ospf --testbed-file tb.yml --output after
+    - pyats diff before after --output diff
+```
++ It passes even if the diff shows lost neighbours
+- It fails even if the diff shows no change at all
+- It needs a manual click before `pyats learn` runs
+- It must run before the change and not after it
+! `pyats diff` ends with exit code 0 also when it finds differences. Add a test that looks at the result and fails.
+@ test | the real pyats command
+
+? 2.3-203 2
+A merge request pipeline builds a container and runs tests with it. Which tag for the image makes sure that every job uses exactly this build?
++ `$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA`
+- `$CI_REGISTRY_IMAGE:latest`
+- `$CI_REGISTRY_IMAGE:test`
+- `$CI_REGISTRY_IMAGE:stable`
+! The other tags can be moved by a second pipeline while yours is running. The commit hash is unique.
+@ gl-docker |
+
+? 2.4-101 3
+A pipeline tests each merge request in CML. The third merge request of the day fails to start its lab, and the server is out of memory. What did the pipeline miss?
++ A cleanup job with `when: always` that removes the lab
+- A larger day-0 configuration for each of the routers
+- An external connector for each of the simulated links
+- A manual approval before each of the labs is started
+! If a test fails, later steps do not run and the lab stays. Cleanup must run after success and after failure.
+@ gl-yaml |
+
+? 2.4-201 3
+A change works in CML, but in production the switch rejects a QoS command that depends on the forwarding chip. What does this teach you about the simulation?
++ It proves control plane logic, not hardware features
+- It proves hardware features, not control plane logic
+- It proves nothing, so the stage should be removed
+- It proves the change, so the switch must be faulty
+! CML runs the software without the physical hardware. Keep it for logic, and test hardware features on one real pilot switch.
+@ cml-faq | assumes underlying hardware that will not be present in CML
+
+? 2.5-101 3
+The collector cannot reach InfluxDB. What is wrong?
+```yaml
+services:
+  telegraf:
+    image: telegraf:1.32
+    networks: [collect]
+    environment: { INFLUX_URL: "http://influxdb:8086" }
+  influxdb:
+    image: influxdb:2.7
+    networks: [store]
+networks: { collect: {}, store: {} }
+```
++ The two services do not share a network
+- The service `influxdb` publishes no port
+- The URL must use the address `localhost`
+- The two networks need the driver `host`
+! Service names resolve only between containers on a common network. No published port is needed for that. In a container, `localhost` is the container itself.
+@ compose-net | discoverable by its service name
+
+? 2.5-102 3
+Which statement about this file is right?
+```yaml
+services:
+  nso:
+    image: nso:6.4
+    volumes:
+      - ./packages:/packages:ro
+      - cdb:/nso/run/cdb
+volumes:
+  cdb: {}
+```
++ The container can read `/packages`, but cannot change it
+- The container loses `/nso/run/cdb` when it is recreated
+- The host must have a directory `cdb` beside the file
+- The folder `./packages` is copied when the image is built
+! `:ro` makes the bind mount read-only. `cdb` is a named volume, which Docker manages and keeps.
+@ compose-volumes |
+
+? 2.5-201 3
+From another laptop you open port 5432 of the Docker host, and it does not answer. On the host itself it works. Why?
+```yaml
+  db:
+    image: postgres:16
+    ports: ["127.0.0.1:5432:5432"]
+```
++ The port is bound to the loopback address of the host
+- The port is only written down and never published
+- The database accepts one connection at the same time
+- The database is on a network with no route to the host
+! An address in front of the ports limits where Docker listens. For a database, that is good practice.
+@ compose-services |
+
+? 2.5-202 2
+How does the password reach the container here?
+```yaml
+services:
+  app:
+    image: netauto:2.1
+    secrets: [net_pass]
+secrets:
+  net_pass:
+    file: ./net_pass.txt
+```
++ As the file `/run/secrets/net_pass`
+- As the environment variable `NET_PASS`
+- As an argument of the start command
+- As a label that the app reads by API
+! The app must open the file. Compared with an environment variable, it does not show up in `docker inspect` or in a crash report.
+@ compose-secrets | /run/secrets/
+
+? 2.6-101 3
+A playbook uses the NetBox inventory plugin. New switches are in NetBox with the status **planned**, and the playbook fails on them because they are not installed yet. What is the clean solution?
++ Filter the inventory for devices with status active
+- Set `ignore_unreachable: true` for all of the hosts
+- Keep new switches out of NetBox until they are live
+- Copy the active switches to a static inventory file
+! The source of truth already knows the difference, so use it. A static copy would soon be out of date.
+@ netbox-device | The device's operational status.
+
+? 2.6-102 3
+An engineer changes a VLAN name in NetBox at 10:00. The switch is updated at 10:01 without anyone starting a job. Which design does this?
++ A NetBox event rule calls a webhook that starts a pipeline
+- A NetBox script logs in to the switch from the browser
+- A nightly playbook compares the switch with NetBox data
+- A telemetry subscription sends the VLAN name to NetBox
+! The event rule reacts to the change of the object. A nightly job would also work, but not within a minute.
+@ netbox-webhooks | in response to internal object changes
+
+? 2.6-201 3
+Interface Gi1/0/7 is in VLAN 20 in NetBox and in VLAN 30 on the switch. The log shows that an engineer changed it by hand at night to fix an outage. What is the right next step?
++ Find out which is intended, then correct the other side
+- Run the playbook at once, so that VLAN 20 comes back
+- Import VLAN 30 in NetBox, as the device is always right
+- Delete the interface in NetBox, as its data is not valid
+! Running the playbook could bring the outage back. If the fix was right, NetBox is updated through the normal approval.
+@ netbox-intro | NetBox intends to represent the _desired_ state of a network versus its _operational_ state.
+
+? 2.6-202 2
+Which task keeps the IP address of a new loopback unique when two pipelines run at the same moment?
++ Ask NetBox for the next available IP in the prefix
+- Read the last IP in a text file and add one to it
+- Take an IP at random and test it with a ping first
+- Read the ARP table of the core switch before use
+! The API call reserves and returns an address in one step. A file or a ping leaves a gap in which both pipelines pick the same address.
+@ netbox-intro | Automatic provisioning of next available prefix/IP
+
+? 2.7-101 3
+Which JSON is a valid body for this model in module `acme-mon`?
+```text
++--rw targets
+   +--rw target* [address]
+      +--rw address     inet:ip-address
+      +--rw port?       uint16
+      +--rw enabled?    boolean
+```
++ `{"acme-mon:targets": {"target": [{"address": "10.1.1.1", "port": 57500, "enabled": true}]}}`
+- `{"acme-mon:targets": {"target": [{"address": "10.1.1.1", "port": "57500", "enabled": "true"}]}}`
+- `{"acme-mon:targets": {"target": {"address": "10.1.1.1", "port": 57500, "enabled": true}}}`
+- `{"targets": {"acme-mon:target": [{"address": "10.1.1.1", "port": 57500, "enabled": true}]}}`
+! A `uint16` is a JSON number and a boolean has no quotes. The list is an array, and the module name belongs on the top member.
+@ rfc7951 |
+
+? 2.7-102 2
+A YAML file is turned into a RESTCONF body. What does the device receive for `description`?
+```yaml
+interface:
+  - name: GigabitEthernet3
+    enabled: true
+    description: 0012
+```
++ The number 10, which is not a string
+- The string "0012", exactly as written
+- The number 12, without the two zeros
+- The value null, as it has no quotes
+! YAML 1.1 parsers such as PyYAML read a leading zero as octal, and octal 12 is 10. Put quotes around text that looks like a number.
+@ test | PyYAML
+
+? 2.7-201 3
+In YANG, `uint64` counters arrive in JSON as text. A script compares two values and gets a wrong result. Why?
+```python
+old = {"in-octets": "9800"}
+new = {"in-octets": "12000"}
+if new["in-octets"] > old["in-octets"]:
+    print("traffic is growing")
+```
++ Text is compared character by character
+- Counters of this type can only be negative
+- JSON turns large numbers into the value null
+- Python cannot compare two dictionary values
+! `"1"` comes before `"9"`, so nothing is printed. RFC 7951 sends 64-bit numbers as strings, so convert them with `int()` first.
+@ test | Python
+
+? 2.7-202 3
+A model has the line below, and you send `"mode": "Trunk"`. The device answers with an "invalid value" error. Why?
+```yang
+leaf mode { type enumeration { enum access; enum trunk; } }
+```
++ Enum names must match exactly, also in upper and lower case
+- Enum values must be sent as their position, which here is 1
+- Enum leaves can only be read and never written by a client
+- Enum leaves need the prefix of the module before the value
+! `trunk` is valid and `Trunk` is not. Read the allowed names in the model before you guess.
+@ rfc7950 |
+
+? 3.1-101 3
+The collector must get CPU data every 10 seconds. Which two lines are wrong? (Choose two.)
+```ios
+telemetry ietf subscription 101
+ encoding encode-kvgpb
+ filter xpath /process-cpu-ios-xe-oper:cpu-usage/cpu-utilization/five-seconds
+ stream yang-notif-native
+ update-policy periodic 10
+ receiver ip address 10.1.1.5 57500 protocol grpc-tcp
+```
++ The line with `stream`
++ The line with `update-policy`
+- The line with `encoding`
+- The line with `receiver`
+- The line with `filter`
+! Periodic data comes from the stream `yang-push`. The period counts hundredths of a second, so 10 seconds is 1000.
+@ mdt | The period is time, in centiseconds (1/100 of a second), between periodic push updates.
+
+? 3.1-102 2
+Which subscription tells you that an interface went down, with the least traffic?
++ On-change, for `oper-status` of the interfaces
+- Periodic at one second, for `oper-status` only
+- Periodic at five minutes, for all interface data
+- On-change, for the input and output counters
+! On-change sends one message when the state changes. Counters change all the time, so on-change makes no sense for them.
+@ mdt | only when the monitored data in the targeted YANG datastore changes
+
+? 3.1-201 3
+`show telemetry ietf subscription all` lists subscription 7 as **Valid**, but the collector gets nothing. What do you look at next?
++ The state of the receiver for subscription 7
+- The spelling of the XPath in subscription 7
+- The YANG models that are loaded on the router
+- The retention time that the database applies
+! Valid means that the device understood the subscription. The connection has its own state, for example Connecting or Connected.
+@ mdt | The operational states can be valid or invalid.
+
+? 3.1-202 3
+A NETCONF client opens a telemetry subscription to a router. The client's server is restarted at night, and there is no data in the morning. Why?
++ A dynamic subscription ends with the session
+- A dynamic subscription needs a gRPC receiver
+- A dynamic subscription is limited to one hour
+- A dynamic subscription is saved after a reload
+! The client must subscribe again after each reconnect. For a collector that should always get data, use a configured dial-out subscription.
+@ mdt | Dynamic subscriptions automatically terminate if the session is terminated.
+
+? 3.2-101 3
+Which events reach the chat space?
+```python
+log = logging.getLogger("netauto")
+log.setLevel(logging.INFO)
+syslog = SysLogHandler(address=("10.1.1.9", 514))
+chat = WebexHandler(ROOM)      # our own handler class
+chat.setLevel(logging.ERROR)
+log.addHandler(syslog)
+log.addHandler(chat)
+```
++ ERROR and CRITICAL only
+- INFO and everything above
+- All events, DEBUG included
+- None, as syslog comes first
+! An event must pass the level of the logger and then the level of each handler. Syslog has no level of its own here, so it gets INFO and above.
+@ test | Python's logging module
+
+? 3.2-201 3
+A script posts each failed device to a Webex space. During an outage 400 devices fail within a minute, and most messages are lost. What is the best design?
++ Log each failure to syslog and post one summary
+- Post each failure again until the space accepts it
+- Post to four spaces, so that each gets 100 messages
+- Log nothing until the outage is over, then post all
+! Chat APIs limit the rate, and nobody reads 400 messages. Syslog keeps the details, and the summary points to them.
+@ judge | owasp-logging
+
+? 3.3-101 3
+What do these messages describe?
+```text
+Oct 12 02:14:07 %SYS-5-CONFIG_I: Configured from console by svc-ansible on vty1 (10.5.5.20)
+Oct 12 02:14:08 %OSPF-5-ADJCHG: Process 1, Nbr 10.0.0.2 on Gi2 from FULL to DOWN, Neighbor Down: Interface down or detached
+```
++ An automated change came right before the neighbour was lost
+- A failed neighbour caused the automation to change the device
+- A person at the console port removed the OSPF process by hand
+- A reload of the router caused both of the messages at once
+! The service account and the address of the Ansible server show who did it. One second later the adjacency went down, so look at that job's log first.
+@ logic |
+
+? 3.3-102 3
+What do you fix first?
+```text
+Traceback (most recent call last):
+  File "push.py", line 41, in <module>
+    apply(device, render(device))
+  File "push.py", line 18, in render
+    return tpl.render(vlan=device["vlan"])
+KeyError: 'vlan'
+```
++ The data of a device that has no `vlan` key
+- The template, because it does not use `vlan`
+- The network path between script and device
+- The function `apply`, as it failed on line 41
+! Read from the bottom. The error came from `render` on line 18, so `apply` was never called and no device was touched.
+@ test | Python
+
+? 3.3-201 3
+A play ends like this. Which statement is right?
+```text
+sw1 : ok=5 changed=2 unreachable=0 failed=0
+sw2 : ok=2 changed=0 unreachable=0 failed=1
+sw3 : ok=0 changed=0 unreachable=1 failed=0
+```
++ sw1 was changed, sw2 and sw3 were not
+- sw1 and sw2 were changed, sw3 was not
+- sw1 was not changed, as sw2 has failed
+- sw2 lost its connection, sw3 has an error
+! `changed=0` on sw2 means that it failed before it changed anything. sw3 never answered. Both need the play again after you fix the cause.
+@ logic |
+
+? 3.3-202 3
+An API client logs these lines. What is the most likely cause?
+```text
+10:00:01 GET /dna/intent/api/v1/network-device 200 0.4s
+10:58:12 GET /dna/intent/api/v1/network-device 200 0.5s
+11:00:09 GET /dna/intent/api/v1/network-device 401 0.1s
+11:00:10 GET /dna/intent/api/v1/network-device 401 0.1s
+```
++ The token reached the end of its lifetime
+- The account was locked after two bad logins
+- The controller has reached its request limit
+- The network path was interrupted at 11 o'clock
+! It worked for an hour with the same token. A rate limit would give 429, and a broken path would give a timeout.
+@ cc-auth | The lifetime of a token is 60 minutes.
+
+? 3.4-101 3
+What does this test check?
+```python
+class Ospf(aetest.Testcase):
+    @aetest.test
+    def neighbors(self, device):
+        out = device.parse("show ip ospf neighbor")
+        for intf, d in out["interfaces"].items():
+            for nbr, n in d["neighbors"].items():
+                if not n["state"].startswith("FULL"):
+                    self.failed(f"{nbr} on {intf}: {n['state']}")
+```
++ Every neighbour that is present is in state FULL
+- Every neighbour that was planned is in state FULL
+- Every interface has at least one OSPF neighbour
+- Every interface runs in the same OSPF area as before
+! A neighbour that disappeared completely is not in the output, so this test would pass. Compare the number or the names with the intended state as well.
+@ logic |
+
+? 3.4-102 2
+Put the steps for a new pyATS check in order.
+# Create a testbed file for the devices
+# Run `pyats validate testbed` on the file
+# Take a snapshot before the change
+# Make the change
+# Take a second snapshot and run `pyats diff`
+! Check the testbed first. If the connection details are wrong, you find out too late that there is no snapshot from before the change.
+@ logic |
+
+? 3.4-201 3
+What does this part of a testbed file do?
+```yaml
+devices:
+  sw1:
+    os: iosxe
+    type: switch
+    credentials:
+      default:
+        username: "%ENV{PYATS_USER}"
+        password: "%ENV{PYATS_PASS}"
+    connections:
+      cli: { protocol: ssh, ip: 10.1.1.11 }
+```
++ It reads the login from the environment at run time
+- It writes the login to the environment at run time
+- It asks for the login each time when a test starts
+- It stores the login in an encrypted form in the file
+! The file can go in Git, because it holds no secret. In a pipeline the two values come from masked variables.
+@ test | the real pyATS loader
+
+? 3.4-202 3
+This diff follows a change that should only add VLAN 40. What is your verdict?
+```diff
+--- before/vlan_iosxe_sw1_ops.txt
++++ after/vlan_iosxe_sw1_ops.txt
+ vlans:
+-  30:
+-    name: VOICE
++  40:
++    name: IOT
+```
++ Not accepted, as VLAN 30 has disappeared
+- Accepted, as VLAN 40 was added as planned
+- Not accepted, as VLAN 40 is not there yet
+- Accepted, as VLAN 30 was only renamed to 40
+! Compare all of the differences with the plan, not only the one you expect. A `replaced` or `overridden` state is a common cause.
+@ logic |
+
+? 3.5-101 3
+You must replace the certificate of an internal web server. The new name is `nms.example.com`, and scripts also use `10.1.1.20`. What must be in the CSR?
++ Both the name and the IP address in the SAN
+- The name in the SAN and the IP address in the key
+- The name in the CN, as clients ignore the SAN
+- The IP address in the CN and no SAN at all
+! Clients compare what they connect to with the SAN. An IP address needs an entry of the type IP, not DNS.
+@ test | real certificates and Python
+
+? 3.5-201 2
+What does this output tell you?
+```text
+$ openssl s_client -connect nms.example.com:443 -showcerts
+depth=0 CN = nms.example.com
+verify error:num=20:unable to get local issuer certificate
+Certificate chain
+ 0 s:CN = nms.example.com
+   i:CN = Example Issuing CA 2
+```
++ The server sends its own certificate but no intermediate
+- The server sends a certificate that has already expired
+- The server sends a certificate for a different host name
+- The server sends its private key along with the certificate
+! The chain has only entry 0. Its issuer, `Example Issuing CA 2`, is missing. Install the full chain on the server.
+@ test | real certificates and OpenSSL
+
+? 3.6-101 3
+A self-service portal builds a command from a form field. Which change removes the risk?
+```python
+name = request.form["name"]
+conn.send_config_set([f"vlan {vid}", f"name {name}"])
+```
++ Accept `name` only if `re.fullmatch(r"[\w-]{1,32}", name)`
+- Accept `name` only if `re.match(r"[\w-]+", name)`
+- Accept `name` only if it does not contain `reload`
+- Accept `name` only if the form was sent over HTTPS
+! A line break in the field would start a new configuration line. `fullmatch` checks the whole text. `match` checks only the start.
+@ test | Python
+
+? 3.6-102 2
+A token for the production controller appears in a job log that all employees can read. What do you do first?
++ Revoke the token and issue a new one
+- Delete the job log and run the job again
+- Mask the variable and wait for the next run
+- Ask the employees not to use the old token
+! After a leak, only a new secret helps. Then mask the variable and find out why the script printed it.
+@ owasp-secrets | Automated rotation must be triggered immediately upon suspected compromise.
+
+? 3.6-201 3
+Which weakness does this webhook endpoint have?
+```python
+@app.post("/netbox")
+def hook():
+    sig = hmac.new(SECRET, request.data, hashlib.sha512).hexdigest()
+    if not hmac.compare_digest(sig, request.headers["X-Hook-Signature"]):
+        app.logger.warning("bad signature, expected %s", sig)
+        abort(403)
+    start_pipeline(request.json)
+    return "", 202
+```
++ It writes the correct signature to the log
+- It compares the signatures in an unsafe way
+- It checks the signature after it uses the data
+- It answers with 202 before the pipeline is done
+! Somebody who can read the log could send the same body again with a valid signature. Log that the check failed, but not the expected value.
+@ owasp-logging | The following should usually not be recorded directly in the logs
+
+? 3.6-202 3
+Which pair of controls protects an automation API best, if one user's token is stolen?
++ Short token lifetime and rights limited to one role
+- Long token lifetime and a very long random token value
+- TLS on the API and a token inside the address line
+- One shared token and a limit on requests per minute
+! A short life limits the time, and least privilege limits the damage. A token in an address ends up in logs.
+@ owasp-authz | assigning users only the minimum privileges necessary to complete their job
+
+? 4.1-101 3
+An assistant writes a 200-line Ansible role in a minute. It passes `ansible-lint`. What is the best next step before a merge?
++ Run it in check mode and in CML, and have a colleague review it
+- Run it on one production switch, because the linter found no fault
+- Ask the same assistant whether the role is correct and complete
+- Merge it, and let the post-validation find the faults that remain
+! A linter checks style and syntax. It does not know what your network needs. A model that judges its own work repeats its own mistakes.
+@ copilot-agents | You should always carefully review and test code generated by Copilot.
+
+? 4.1-102 2
+Your company sells an automation product. An assistant suggests a long function that is almost the same as code from a project under the GPL. What is the problem?
++ The licence could apply to your product
+- The function could be slower than your own
+- The function could contain a Cisco password
+- The licence could stop you from using Git
+! This is about ownership, not about quality. Many tools can block or mark suggestions that match public code.
+@ copilot-chat | annotates those matches with source and license information
+
+? 4.1-201 3
+Which prompt can you send to an external AI service without a problem for data privacy?
++ "Why does OSPF stay in EXSTART if the MTU is not the same on both sides?"
+- "Why does this fail? enable secret 9 $9$abc, router bgp 64512, neighbor 203.0.113.9"
+- "Customer Contoso in Oslo has an outage. Which of these serial numbers is affected?"
+- "Here is our `show tech` file. Please remove the passwords and then explain the error."
+! The OSPF question holds no company data. In the `show tech` prompt, the passwords have already left the company when the service reads the request.
+@ llm02 | They need to understand the risks of unintentionally providing sensitive data
+
+? 4.1-202 2
+Which task gives an AI coding assistant the best balance of benefit and risk?
++ Draft unit tests that an engineer then reads
+- Approve merge requests while the team is asleep
+- Choose the maintenance window for the core
+- Store the shared passwords for the pipeline
+! A wrong test is easy to see and harms nothing. The other tasks need judgement, authority or a secrets manager.
+@ copilot-agents | You should carefully review and test generated code
+
+? 4.2-101 3
+An agent for the help desk can read tickets and call `run_cli(device, command)`. Which attack is most serious?
++ A ticket with hidden text that makes the agent run a command
+- A ticket with so much text that the answer needs more time
+- A ticket in another language that the agent has to translate
+- A ticket without a device name, so that the agent must ask
+! The text of a ticket is untrusted input, and the tool can do anything. Together they give the writer of a ticket access to your devices.
+@ llm01 | Indirect prompt injections occur when an LLM accepts input from external sources
+
+? 4.2-102 3
+Which design keeps an agent from changing production, even if a prompt injection succeeds?
++ Its device account has read-only rights
+- Its system prompt forbids any change
+- Its answers are checked for bad words
+- Its temperature is set to exactly 0
+! The first is enforced outside the model. The others depend on the model, and an injection can get past them.
+@ llm06 | An LLM extension has permissions on downstream systems that are not needed
+
+? 4.2-201 3
+A tool gets a file name from the model and returns the file. What is the most important fix?
+```python
+@mcp.tool
+def read_config(name: str) -> str:
+    return open("/backups/" + name).read()
+```
++ Allow only names from the list of files in `/backups`
+- Allow only names with fewer than 64 characters in them
+- Return the file as JSON, so that the model reads it better
+- Return the file only when the user has said "please"
+! A name like `../etc/shadow` leaves the directory. Treat every argument from a model like input from a stranger.
+@ llm05 | Treat the model as any other user
+
+? 4.2-202 2
+Match the risk to the best control.
+Injected text in a web page => Treat fetched content as data
+Too many rights => Read-only tools and accounts
+Secrets in an answer => Keep them out of the context
+Wrong change is applied => Approval by a person
+! No single control is enough. Use several, and enforce them in code.
+@ llm06 | require a human to approve high-impact actions before they are taken
+
+? 4.3-101 3
+A client lists the tools of this server. What does it see?
+```python
+mcp = FastMCP("net")
+
+@mcp.tool
+def get_vlans(device: str) -> list[dict]:
+    """Return the VLANs of one switch."""
+    return read_vlans(device)
+
+def delete_vlan(device: str, vlan: int) -> str:
+    """Delete one VLAN."""
+    return remove(device, vlan)
+```
++ `get_vlans` only
+- `delete_vlan` only
+- `get_vlans` and `delete_vlan`
+- `get_vlans` and `read_vlans`
+! Only a decorated function becomes a tool. The model never hears about the other one, so it cannot call it.
+@ test | the real FastMCP library
+
+? 4.3-102 3
+An MCP server gives data to an agent. The list of sites hardly ever changes, and the **application** should decide when to load it. Which primitive fits?
++ `@mcp.resource("netbox://sites")`
+- `@mcp.tool`
+- `@mcp.prompt`
+- `@mcp.custom_route("/sites")`
+! Resources are data that the application attaches. Tools are actions that the model chooses. Prompts are templates that a user picks.
+@ mcp-server | Tools are model-controlled, meaning AI models can discover and invoke them automatically.
+
+? 4.3-201 3
+What must be changed before this server can be used by the whole team over the network?
+```python
+mcp = FastMCP("changes")
+
+@mcp.tool
+def shutdown_port(device: str, port: str) -> str:
+    """Shut down one switch port."""
+    return push(device, f"interface {port}", "shutdown")
+
+mcp.run(transport="http", host="0.0.0.0", port=8000)
+```
++ Add authentication and an approval step
+- Add a second tool that lists the ports
+- Change the transport from HTTP to stdio
+- Change the return type from text to JSON
+! Now everybody who reaches port 8000 can shut down ports. `stdio` would not serve a team, as it is for a local process.
+@ fastmcp-auth | Secure your FastMCP server with flexible authentication patterns
+
+? 4.3-202 3
+A FastMCP tool raises `ValueError("unknown device sw99")`. What should the author expect?
++ The client gets an error result, and the server keeps running
+- The client gets an empty result, and the server keeps running
+- The client gets no answer, and the server process stops
+- The client gets the error only when it is started again
+! The error goes back as the result of the tool, so the model can react to it. Write messages that help the model, such as which names are valid.
+@ test | the real FastMCP library
+
+? 4.4-101 3
+What is wrong with this loop?
+```python
+while True:
+    reply = llm(messages, tools)
+    messages.append(reply)
+    if not reply.get("tool_calls"):
+        break
+    for call in reply["tool_calls"]:
+        messages.append({"role": "tool", "tool_call_id": call["id"],
+                         "content": run(call)})
+```
++ It has no limit, so it could call tools for ever
+- It adds the reply before it knows if tools are needed
+- It gives the result to the model with the wrong role
+- It runs one tool only, even if the model wants three
+! Count the rounds and stop after, for example, 10. The rest is a correct agent loop.
+@ anthropic-agents | it's also common to include stopping conditions (such as a maximum number of iterations) to maintain control
+
+? 4.4-102 3
+A chat agent answers questions about 900 devices. Each question sends the full inventory in the prompt, which is slow, expensive and sometimes too long. What is the best change?
++ Give it a tool that looks up the devices it needs
+- Give it a model with a somewhat lower temperature
+- Send the inventory in two prompts and join the answers
+- Send the inventory only with the first question of the day
+! A tool returns a few rows and not the whole table. Without the data in the context, the model would guess on later questions.
+@ anthropic-tools |
+
+? 4.4-201 3
+A user asks: "Shut down the port of the printer in room 12." What should a well-built agent do **first**?
++ Look up which switch and port the printer uses
+- Shut down the port that it finds most likely
+- Ask the user to send the command to the switch
+- Answer that an agent must not work with ports
+! Facts come first, through a read-only tool. Then the agent shows the exact change and asks for approval.
+@ llm06 | require a human to approve high-impact actions before they are taken
+
+? 4.4-202 3
+After an update of the model, an agent sometimes picks the wrong tool. Users notice it a week later. What would have shown it before the update?
++ A fixed set of test questions with the expected tool
+- A longer system prompt with the names of the tools
+- A log of all of the questions that users have asked
+- A second agent that has the same tools and prompt
+! Run the set for every change of the model, the prompt or the tools, as you do with code. A log helps only afterwards.
+@ anthropic-evals | Design evals that mirror your real-world task distribution.
+
+? 4.5-101 3
+You asked for a playbook task that adds an NTP server to all switches. What is your verdict on this answer?
+```yaml
+- name: Add NTP server
+  cisco.ios.ios_config:
+    lines: ntp server 10.1.1.5
+    save_when: modified
+```
++ It does the job, and it can be run again without harm
+- It does the job, but it removes all other NTP servers
+- It does nothing, because `lines` must have a `parents` entry
+- It does nothing, because `save_when` stops the change
+! `parents` is needed only for lines inside a section, such as an interface. `ios_config` adds the line only if it is missing.
+@ ios-config | commands are checked against the set of top level or global commands
+
+? 4.5-102 3
+An assistant says that a routing loop is caused by a wrong OSPF cost and suggests a new cost for one interface. The change would take two minutes. What do you do first?
++ Check with show commands whether the diagnosis fits
+- Apply the change, because it can be undone quickly
+- Ask a second assistant and take the majority opinion
+- Reject it, because a cost can never influence a path
+! A plausible story is not evidence. Look at the routes and costs on the path. Then test the change before it goes live.
+@ llm09 | Cross-Verification and Human Oversight
+
+? 4.5-201 3
+The task was: "Block guest network 10.99.0.0/16 from the server network 10.1.0.0/16, and allow everything else." How good is this answer?
+```ios
+ip access-list extended GUEST-IN
+ 10 permit ip any any
+ 20 deny ip 10.99.0.0 0.0.255.255 10.1.0.0 0.0.255.255
+```
++ The lines are right, but the order makes line 20 useless
+- The lines are right, and the order makes no difference
+- The masks are wrong, as they should be subnet masks
+- The addresses are wrong, as source comes after destination
+! Line 10 matches everything, so line 20 is never reached. The deny must come first.
+@ cisco-acl | Traffic that comes into the router is compared to ACL entries based on the order that the entries occur in the router.
+
+? 4.5-202 3
+Two assistants suggest a way to change one VLAN name on a switch with RESTCONF. Assistant 1 uses PUT on `.../native/vlan` with only this VLAN. Assistant 2 uses PATCH on the same path. Which advice do you follow?
++ Assistant 2, as PATCH keeps the VLANs that are not in the body
+- Assistant 1, as PUT is the only method that can change a name
+- Assistant 1, as PUT is idempotent and PATCH is not supported
+- Neither of them, as RESTCONF can only read the VLAN data
+! PUT on the container would replace all VLANs with this one. Both look correct at first sight, so ask what happens to data that is not mentioned.
+@ test | the IOS XE 17.18 YANG model

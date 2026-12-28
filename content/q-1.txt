@@ -1,0 +1,1294 @@
+? F-01 1 F2
+Which JSON document is valid?
++ `{"vlan": 20, "active": true}`
+- `{'vlan': 20, 'active': true}`
+- `{"vlan": 20, "active": True}`
+- `{"vlan": 20, "active": true,}`
+! JSON needs double quotes, lowercase `true`, and no trailing comma. Single quotes and `True` are Python.
+
+? F-02 1 F3
+What does this return?
+```python
+data = {"hosts": [{"name": "r1"}, {"name": "r2"}]}
+data["hosts"][1]["name"]
+```
++ `r2`
+- `r1`
+- `KeyError`
+- `{"name": "r2"}`
+! Lists count from zero, so index 1 is the second host. The final key picks out its name.
+
+? F-03 1 F4
+A script gets **403 Forbidden** right after a successful login. What should you fix?
++ The permissions of the account
+- The expired authentication token
+- The rate at which calls are sent
+- The syntax of the request body
+! 403 means the server knows who you are and still refuses. A 401 would point to the token, 429 to the rate and 400 to the body.
+
+? F-04 1 F4
+Which HTTP method is **not** idempotent?
++ POST
+- PUT
+- GET
+- DELETE
+! Repeating a POST can create a second object. Repeating the others leaves the same end state.
+
+? F-05 1 F5
+Match each YANG node to its JSON form.
+container => Object
+list => Array of objects
+leaf => Key with a single value
+leaf-list => Array of simple values
+! This mapping is the basis of objective 2.7. A list stays an array even when it has one entry.
+
+? F-06 1 F5
+Which protocol uses SSH, XML and TCP port 830 by default?
++ NETCONF
+- RESTCONF
+- gNMI
+- SNMP
+! RESTCONF uses HTTPS with JSON or XML. gNMI uses gRPC over HTTP/2.
+
+? F-07 2 F5
+Which statement about YANG is correct?
++ It models data and leaves transport to a protocol
+- It encrypts data between a client and a device
+- It replaces JSON as the encoding for RESTCONF
+- It runs only on devices that support OpenConfig
+! YANG is a modelling language. NETCONF, RESTCONF and gNMI carry the data it describes.
+
+? F-08 1 F7
+What wildcard mask matches 10.20.0.0 with a 255.255.240.0 subnet mask?
+= 0.0.15.255
+! Subtract each octet from 255: 255-255, 255-255, 255-240, 255-0 gives 0.0.15.255.
+
+? F-09 2 F7
+An extended ACL has these lines. Is SSH from 10.10.1.5 allowed?
+```ios
+10 deny ip 10.10.1.0 0.0.0.255 any
+20 permit tcp 10.10.0.0 0.0.255.255 any eq 22
+```
++ No, line 10 matches first
+- Yes, line 20 is more specific
+- Yes, a permit overrides a deny
+- No, because of the implicit deny
+! Entries are read top down and the first match wins. The packet never reaches line 20.
+
+? F-10 2 F2
+Why does a playbook fail on `msg: {{ hostname }}`?
++ YAML reads the brace as a dictionary
+- Jinja2 needs three braces in tasks
+- The variable must be in upper case
+- `msg` does not accept any variables
+! A value that starts with a brace must be quoted: `msg: "{{ hostname }}"`.
+
+? F-11 1 F6
+A CI job runs `python check.py`, which ends with exit code 2. What happens to the job?
++ It fails, because any non-zero code is a failure
+- It passes, because only exit code 1 is a failure
+- It passes with a warning unless a rule says otherwise
+- It restarts until the script returns exit code zero
+! Zero is success. Everything else fails the job, unless `allow_failure` is set.
+
+? F-12 2 F7
+Which two settings must match for OSPF neighbours to reach FULL? (Choose two.)
++ Area number
++ Interface MTU
+- Process ID
+- Router ID
+- Hostname
+! The process ID is only local. Router IDs must be **different**. An MTU mismatch typically leaves neighbours stuck in EXSTART or EXCHANGE.
+
+? F-31 1 F1
+Match the platform to what it runs.
+ACI => Data centre fabric
+Catalyst Center => Campus network
+SD-WAN Manager => WAN edge routers
+ISE => Identity and access
+! Meraki manages networks from the cloud, and IOS XE is the software on the routers and switches themselves.
+
+? F-32 1 F1
+A script must configure one IOS XE router that no controller manages. Where does it connect?
++ To the router itself
+- To the APIC controller
+- To the Meraki dashboard
+- To an ISE admin node
+! IOS XE has its own APIs, such as NETCONF and RESTCONF. With ACI, Meraki or Catalyst Center you talk to a controller or a cloud service.
+
+? F-33 1 F1
+Which platform is used through a cloud dashboard instead of a controller that you install?
++ Meraki
+- ACI
+- ISE
+- Catalyst Center
+! Your script calls the Meraki cloud API with an API key. ACI uses APIC controllers in your own fabric.
+
+? F-16 1 F1
+Which five configuration jobs repeat across objectives 1.1 to 1.4?
++ VLANs, OSPF, asset management, interfaces, ACLs
+- VLANs, BGP, wireless, QoS, NAT
+- OSPF, BGP, multicast, interfaces, VPNs
+- Spanning tree, HSRP, NAT, ACLs, QoS
+! Learn each job once, then learn how Ansible, Terraform, RESTCONF and Python express it.
+
+? F-17 1 F2
+What is wrong with this YAML value for a software version?
+```yaml
+version: 17.10
+```
++ It is read as the number 17.1
+- It needs a tab before the value
+- It must be inside square brackets
+- It is missing a semicolon
+! Without quotes the value is a number, so the final zero is lost. Write `"17.10"`.
+
+? F-18 1 F2
+The variable `vlan.name` is `users`. What does this template line print?
+```jinja
+name {{ vlan.name | upper }}
+```
+= name USERS
+! `{{ }}` prints a value and `| upper` is a filter that changes it to capitals.
+
+? F-19 1 F2
+Match each Jinja2 mark to its purpose.
+{{ }} => Prints a value
+{% %} => Runs logic such as a loop
+{# #} => Holds a comment
+! Only `{{ }}` puts text into the result. Loops and conditions go in `{% %}`.
+
+? F-20 1 F3
+What does `d.get("mtu", 1500)` return when `d` has no `mtu` key?
++ `1500`
+- `None`
+- `KeyError`
+- `"mtu"`
+! The second argument of `get` is the default. `d["mtu"]` would raise `KeyError`.
+
+? F-21 1 F3
+What does this print?
+```python
+ports = [{"id": 1, "up": True}, {"id": 2, "up": False}, {"id": 3, "up": True}]
+print([p["id"] for p in ports if p["up"]])
+```
++ `[1, 3]`
+- `[2]`
+- `[1, 2, 3]`
+- `[True, True]`
+! The comprehension keeps the ports where `up` is true, then takes the `id` of each one.
+
+? F-22 1 F3
+You have a JSON string in the variable `body`. Which call turns it into a Python object?
++ `json.loads(body)`
+- `json.load(body)`
+- `json.dumps(body)`
+- `json.dump(body)`
+! `loads` reads a string and `load` reads an open file. The `dump` calls go the other way.
+
+? F-23 2 F3
+Why put pinned versions in `requirements.txt`?
++ Each install gives the same packages
+- Python then starts more quickly
+- The code can run without a network
+- Secrets are kept out of the repository
+! A pipeline that installs unpinned packages can break on a day when nobody changed the code.
+
+? F-24 1 F4
+Which header tells the server the format of the body that you are **sending**?
+= Content-Type | Content-Type:
+! `Content-Type` describes what you send. `Accept` describes what you want back.
+
+? F-25 1 F4
+Match each status code to the right reaction.
+202 => Poll the task
+400 => Fix the payload
+401 => Log in again
+429 => Wait, then retry
+! These four reactions appear again and again in objective 1.6.
+
+? F-26 1 F5
+Which two things does RESTCONF need on IOS XE? (Choose two.)
++ The `restconf` command
++ The HTTPS server
+- The `snmp-server` command
+- A TFTP server
+! RESTCONF runs over HTTPS, so `ip http secure-server` must be on as well as `restconf`.
+
+? F-27 1 F6
+Data written inside a container must survive when the container is removed. Where should it go?
++ In a volume
+- In the image
+- In `/tmp`
+- In a layer
+! The container's own disk goes away with it. A volume lives outside the container.
+
+? F-28 2 F6
+Why does a good Dockerfile copy `requirements.txt` before the rest of the code?
++ The package layer is reused from cache
+- Python refuses to start without it
+- The final image has no layers at all
+- Docker copies only one file per build
+! Docker rebuilds from the first layer that changed. A code edit then does not reinstall every package.
+
+? F-29 1 F6
+A script fails with a certificate error against an internal server. What is the right fix?
++ Trust the company CA with `verify="/path/ca.pem"`
+- Turn the check off by setting `verify=False`
+- Change the URL from `https` to `http`
+- Copy the server's private key to the client
+! Trusting the CA keeps the check working. The other choices remove the protection or leak a secret.
+
+? F-30 1 F7
+You apply an extended ACL with only `permit tcp any any eq 22`. What happens to HTTPS traffic?
++ It is dropped by the hidden deny at the end
+- It is permitted since no line mentions it
+- It is permitted but written to the log
+- It is dropped only when it uses IPv6
+! Every ACL ends with an invisible `deny ip any any`. Anything without a match is dropped.
+
+? 1.6-01 2 1.6a
+A script lists devices from Catalyst Center and always finds exactly 500, but there are 1,300. What is the most likely cause?
++ The script reads only the first page of results
+- The account can see only one of the three sites
+- The API token expired partway through the call
+- The controller limits each account to 500 devices
+! A suspiciously round number points to pagination. Raise `offset` by the `limit` until a page comes back short.
+
+? 1.6-02 2 1.6a
+An API returns 429 with `Retry-After: 4`. What should the client do?
++ Wait 4 seconds, then send the request again
+- Send 4 more requests, then pause the script
+- Log in again, then send the request at once
+- Wait 4 minutes, then restart from page one
+! `Retry-After` gives seconds. The server has told you exactly how long to wait, so there is no reason to guess.
+
+? 1.6-03 2 1.6a
+Complete the loop so that it follows Link header pagination.
+```python
+while url:
+    resp = session.get(url, timeout=10)
+    items.extend(resp.json())
+    url = resp.links.get("___", {}).get("url")
+```
+= next
+! `requests` parses the header into `resp.links`, keyed by the `rel` value. On the last page there is no `next`, so `url` becomes `None` and the loop ends.
+
+? 1.6-04 2 1.6a
+Which responses are sensible to retry automatically? (Choose two.)
++ 429
++ 503
+- 400
+- 401
+- 404
+! 429 and 503 are temporary. A 400 or 404 will fail again in the same way. A 401 needs a new login first, not a plain retry.
+
+? 1.6-05 2 1.6b
+Match each platform to its authentication method.
+Catalyst Center => `X-Auth-Token` header
+Meraki => API key as a Bearer token
+ACI => Cookie from `aaaLogin`
+SD-WAN => Session cookie and XSRF token
+! Learn these four together with ISE ERS and RESTCONF, which use HTTP Basic on every call.
+
+? 1.6-06 3 1.6b
+This SD-WAN login always seems to work, but every later call returns HTML. Why?
+```python
+r = s.post(f"{base}/j_security_check",
+           data={"j_username": u, "j_password": p})
+r.raise_for_status()
+```
++ A failed login returns 200 with a login page
+- The credentials must be sent as a JSON body
+- The endpoint works only with the GET method
+- The session object throws away the cookie
+! Check the body as well as the status. An empty body means success. HTML means the login failed.
+
+? 1.6-07 2 1.6a
+Why add random jitter to exponential backoff?
++ So many clients do not retry at the same moment
+- So the server cannot tell who sent the request
+- So the total waiting time is always shorter
+- So the client can skip the Retry-After header
+! Without jitter, all the clients that failed together come back together and overload the server again.
+
+? 1.6-08 2 1.6a
+A Catalyst Center POST returns **202** and a `taskId`. What comes next?
++ Poll the task until it reports success or failure
+- Treat the change as complete and send the next one
+- Send the POST again until it returns a 200
+- Delete the task to commit the configuration
+! 202 means accepted, not done. The real outcome appears only in the task.
+
+? 1.6-09 2 1.6b
+A long script starts to fail with 401 after an hour of calls to Catalyst Center. What is the best design?
++ Catch the 401, get a new token once, repeat the call
+- Get a new token before every call that is sent
+- Wait for the Retry-After time, then repeat the call
+- Stop the script and ask the operator to restart it
+! The token lasts 60 minutes. Logging in once more on a 401 is cheap. Logging in before every call wastes requests and sessions.
+
+? 1.6-10 3 1.6a
+`resp.json()` raises `JSONDecodeError` although the status is 200. What should you check first?
++ The response body and its Content-Type header
+- The version of the Python JSON package in use
+- The DNS record that belongs to the API host
+- The number of retries that are configured
+! The body is probably HTML, such as a login or proxy page, or it is empty. Look at `resp.text` and the content type.
+
+? 1.6-11 2 1.6a
+Which setting stops a script from hanging forever on a silent server?
++ `timeout=(3, 30)`
+- `verify=False`
+- `stream=True`
+- `allow_redirects=False`
+! `requests` has no default timeout. The pair sets the connect and read limits in seconds.
+
+? 1.6-12 3 1.6a
+Put the steps of a resilient API client in order for one request.
+# Send the request with a timeout
+# Check for 429 or 5xx
+# Wait for Retry-After or the backoff time
+# Send the request again
+# Give up after the maximum number of tries
+! The upper limit matters. Without it a permanent fault becomes an endless loop.
+
+? 1.6-13 2 1.6a
+A script reads all ACI endpoints with `page-size=1000`. What must the first `page` value be?
+= 0 | zero
+! ACI pages start at 0. Starting at 1 silently skips the first 1,000 objects. Catalyst Center's `offset`, by contrast, starts at 1.
+
+? 1.6-14 2 1.6b
+Which ISE setting must be changed before a script can add endpoints over the ERS API?
++ ERS read/write must be enabled, as it is off by default
+- The policy node must be restarted in maintenance mode
+- The script's IP address must be added as a network device
+- The endpoint identity group must be marked as writable
+! ERS is disabled until an administrator turns it on. The account also needs the **ERS Admin** role to write.
+
+? 1.6-50 2 1.6a
+Three applications share one Meraki organization. Each sends 5 requests per second and some calls return 429. Why?
++ The limit of 10 per second is shared by the organization
+- Each application is limited to 1 request per second
+- Meraki blocks more than two applications at the same time
+- API keys may not be used from more than one host
+! Three times five is 15 per second, above the 10 per second budget for the organization.
+
+? 1.6-51 3 1.6a
+What is wrong with this pagination code?
+```python
+devices = []
+offset = 1
+while True:
+    page = get(f"/network-device?offset={offset}&limit=500")
+    devices.extend(page["response"])
+    if len(page["response"]) < 500:
+        break
+    offset += 1
+```
++ The offset must grow by 500, not by 1
+- The offset must begin at 0 and not at 1
+- The loop must stop when a page is full
+- `extend` must be replaced with `append`
+! `offset` counts records, not pages. Adding 1 fetches almost the same 500 devices again and again.
+
+? 1.6-52 2 1.6a
+A Webex bot in a group space receives only a few of the messages that people post. Why?
++ Bots there see only messages that mention them
+- Bots there must poll with an administrator token
+- Bots there receive one message for every minute
+- Bots there can read only their own messages
+! This is by design and protects privacy. In a direct space the bot sees everything.
+
+? 1.6-70 3 1.6a
+Your script handles 401 by logging in again inside the retry loop. The password is wrong. What is the main risk?
++ Repeated failed logins may lock the account
+- The API will return 429 with an empty body
+- The session object will store two tokens
+- The response will be cached by the server
+! Try to log in **once** after a 401. If that fails, stop and report it.
+
+? 1.6-71 2 1.6a
+Which exception must be caught **before** `ConnectionError` to be handled separately?
++ `requests.exceptions.SSLError`
+- `requests.exceptions.HTTPError`
+- `requests.exceptions.InvalidURL`
+- `requests.exceptions.RequestException`
+! `SSLError` is a subclass of `ConnectionError`, so the broader handler would swallow it. `RequestException` is the parent of them all and belongs last.
+
+? 1.6-72 2 1.6a
+A script must send 5,000 GET requests to one controller. Which change reduces connection overhead most?
++ Reuse one `requests.Session` for all of the calls
+- Create a new token before each group of calls
+- Set `verify=False` so that TLS is not needed
+- Send each of the requests from its own separate process
+! A session reuses the TCP and TLS connection and carries headers and cookies. `verify=False` still uses TLS, only without checking identity.
+
+? 1.4-01 1
+Which Python library speaks NETCONF?
++ `ncclient`
+- `netmiko`
+- `requests`
+- `paramiko-expect`
+! `netmiko` automates the CLI over SSH. `requests` is for HTTP APIs such as RESTCONF.
+
+? 1.4-02 2
+Which ncclient call returns interface counters as well as configuration?
++ `m.get(filter=f)`
+- `m.get_config(source="running", filter=f)`
+- `m.edit_config(target="running", config=f)`
+- `m.lock(target="running")`
+! `get` returns configuration **and** state. `get_config` returns configuration only.
+
+? 1.4-03 2
+Complete the netmiko call that sends configuration lines.
+```python
+with ConnectHandler(**device) as conn:
+    conn.___(["vlan 20", "name USERS"])
+```
+= send_config_set
+! `send_config_set` enters configuration mode, sends the list and exits. `send_command` is for show commands.
+
+? 1.4-04 2
+What makes this function idempotent?
+```python
+def ensure_vlan(api, vid, name):
+    if api.get_vlan(vid) != name:
+        api.set_vlan(vid, name)
+```
++ It changes the device only when there is a difference
+- It raises an error when the VLAN already exists
+- It deletes the VLAN and then creates a new one each time
+- It runs only once during the life of the script
+! A second run finds the right value and does nothing. Delete-then-create reaches the same end state but causes an outage each time.
+
+? 1.4-05 3
+An ncclient `edit_config` on the candidate datastore returns `ok`, but the device config has not changed. What is missing?
++ `m.commit()`
+- `m.close_session()`
+- `m.get_config()`
+- `m.discard_changes()`
+! Candidate is a draft. Nothing is live until you commit. `discard_changes` would throw the draft away.
+
+? 1.4-06 2
+You must read `show version` from 300 routers quickly. Why do threads help in Python?
++ The work is mostly waiting for the network
+- Threads avoid the need for SSH sessions
+- Threads run Python code on several cores
+- Threads stop devices from limiting logins
+! The global lock limits CPU work, not waiting. While one thread waits for a device, others can proceed.
+
+? 1.4-07 2
+Which line is the safest way to get the device password?
++ `password = os.environ["NET_PASS"]`
+- `password = open("pass.txt").read()`
+- `password = "Cisco123"  # change later`
+- `password = input("Password: ")`
+! An environment variable works without a person and can be filled from a secrets store. `input` shows the password on screen and blocks a pipeline.
+
+? 1.4-08 3
+To delete VLAN 20 with NETCONF, what goes on the `<vlan-list>` element?
++ `operation="delete"`
+- `action="remove"`
+- `state="absent"`
+- `method="DELETE"`
+! The attribute belongs to the NETCONF base namespace. Without it the default operation is merge. `state: absent` is Ansible and DELETE is HTTP.
+
+? 1.4-09 2
+What does this script print?
+```python
+current = {10: "DATA", 20: "USERS"}
+desired = {10: "DATA", 20: "STAFF", 30: "VOICE"}
+print({v: n for v, n in desired.items() if current.get(v) != n})
+```
++ `{20: 'STAFF', 30: 'VOICE'}`
+- `{10: 'DATA', 20: 'STAFF'}`
+- `{30: 'VOICE'}`
+- `{20: 'USERS', 30: 'VOICE'}`
+! VLAN 20 has a different name and VLAN 30 is missing, so both need a change. VLAN 10 already matches.
+
+? 1.4-10 2
+Which approach gives structured data from `show ip interface brief` with the **least** code?
++ Parse it with Genie through `use_genie=True`
+- Split every line of the output on white space
+- Write one regular expression for each column
+- Copy the output to a spreadsheet and export it
+! Genie already has maintained parsers. Home-made parsing breaks when a release changes the format.
+
+? 1.4-11 3
+This helper turns a prefix into an OSPF command. Which attribute completes it?
+```python
+net = ipaddress.ip_network("10.1.0.0/16")
+line = f"network {net.network_address} {net.___} area 0"
+```
+= hostmask
+! `hostmask` gives 0.0.255.255, the wildcard. `netmask` would give 255.255.0.0. IOS often turns that round for OSPF, but then your line never equals the running config. In an ACL it would match the wrong hosts.
+
+? 1.4-12 3
+A script rebuilds an ACL that protects the switch's own SSH access. Which order is safest?
++ Build a new ACL, apply it, test a new login, remove the old one
+- Remove the old ACL, build a new one, apply it, test a new login
+- Apply the new name, build the ACL, test a new login, remove the old one
+- Build a new ACL, remove the old one, test a new login, apply it
+! The switch is protected and reachable at every step. Keep your current session open until the new login works.
+
+? 1.4-50 3
+What does this code do on a device that already has VLANs 10 and 20?
+```python
+s.put(f"{BASE}/Cisco-IOS-XE-native:native/vlan",
+      json={"Cisco-IOS-XE-native:vlan": {
+          "Cisco-IOS-XE-vlan:vlan-list": [{"id": 30}]}})
+```
++ It leaves only VLAN 30 in that container
+- It adds VLAN 30 beside VLANs 10 and 20
+- It fails because VLANs 10 and 20 exist
+- It changes nothing until a commit is sent
+! PUT replaces the whole target. The author probably wanted PATCH, which merges.
+
+? 1.4-51 2
+A script changes 200 switches in a loop and stops at switch 57 with an exception. What is the best improvement?
++ Catch errors per device, record them and report at the end
+- Wrap the whole loop in one bare `except: pass` statement
+- Sort the devices so that the failing switch comes last
+- Increase the timeout so that switch 57 has time to answer
+! One bad device should not hide the other 143. A silent `pass` is worse, because nobody learns which ones failed.
+
+? 1.4-70 2
+Which ncclient argument protects against connecting to an impostor device?
++ `hostkey_verify=True`
+- `look_for_keys=False`
+- `allow_agent=False`
+- `timeout=30`
+! It checks the SSH host key against known hosts. Turning it off is common in labs and wrong in production.
+
+? 1.4-71 3
+A script collects serial numbers over RESTCONF from IOS XE. Which resource should it read?
++ `Cisco-IOS-XE-device-hardware-oper:device-hardware-data`
+- `Cisco-IOS-XE-native:native/interface/GigabitEthernet`
+- `ietf-interfaces:interfaces-state/interface/statistics`
+- `Cisco-IOS-XE-vlan-oper:vlans/vlan/vlan-interfaces`
+! Asset data is operational state, so look for an `-oper` module about hardware.
+
+? 2.7-01 1
+In a `pyang` tree, what does `vlan-list* [id]` mean?
++ A list whose entries are found by the key `id`
+- A single leaf that is required and is called `id`
+- An optional container that holds one `id` value
+- A read-only counter that is indexed by its `id`
+! The asterisk means many. The brackets hold the key.
+
+? 2.7-02 2
+Which JSON is a correct body for this model?
+```text
+module: Cisco-IOS-XE-native
+  +--rw native
+     +--rw vlan
+        +--rw ios-vlan:vlan-list* [id]
+           +--rw ios-vlan:id    uint16
+```
++ `{"Cisco-IOS-XE-native:vlan": {"Cisco-IOS-XE-vlan:vlan-list": [{"id": 20}]}}`
+- `{"Cisco-IOS-XE-native:vlan": {"ios-vlan:vlan-list": [{"id": 20}]}}`
+- `{"Cisco-IOS-XE-native:vlan": {"Cisco-IOS-XE-vlan:vlan-list": {"id": 20}}}`
+- `{"native:vlan": {"Cisco-IOS-XE-vlan:vlan-list": [{"id": "20"}]}}`
+! JSON needs the full module name, not the short prefix. A list is always an array, even with one entry. A `uint16` is a number.
+
+? 2.7-03 2
+How is a YANG leaf of type `empty` written in JSON?
+= [null] | [ null ]
+! RFC 7951 uses an array holding one null, for example `"shutdown": [null]`.
+
+? 2.7-04 2
+When must a JSON member name repeat a module name below the top level?
++ When the node belongs to a different module
+- When the node is a list rather than a leaf
+- When the node is optional in the schema
+- When the node is more than two levels deep
+! Children in the same module inherit the namespace. An augment from another module needs its own prefix.
+
+? 2.7-05 2
+How does RFC 7951 encode a `uint64` counter?
++ As a string, such as `"18446744073709551615"`
+- As a number, such as `18446744073709551615`
+- As hexadecimal, such as `0xFFFFFFFFFFFFFFFF`
+- As a base64 value inside of a JSON array
+! Many JSON parsers lose precision on numbers that large, so 64-bit integers and decimal64 are strings.
+
+? 2.7-06 2
+Which YAML matches this JSON?
+```json
+{"interface": [{"name": "Loopback1", "enabled": true}]}
+```
++ `interface:\n  - name: Loopback1\n    enabled: true`
+- `interface:\n  name: Loopback1\n  enabled: true`
+- `- interface:\n    name: Loopback1\n    enabled: true`
+- `interface:\n  - name: Loopback1\n  - enabled: true`
+! The dash starts one list entry. A second dash before `enabled` would make **two** entries, one with a name and one with a flag.
+
+? 2.7-07 3
+IOS XE rejects this new interface. What is missing?
+```json
+{"ietf-interfaces:interface": {
+  "name": "Loopback5",
+  "enabled": true
+}}
+```
++ The mandatory `type` leaf
+- The mandatory `description` leaf
+- An array around the interface name
+- A `mtu` value for the loopback
+! `type` is mandatory in `ietf-interfaces`. Its value is an identity from another module: `iana-if-type:softwareLoopback`.
+
+? 2.7-08 2
+Which part of a tree tells you that a node **cannot** be configured?
++ `ro`
+- `rw`
+- `?`
+- `*`
+! `ro` is operational state. A question mark means optional and an asterisk means many.
+
+? 2.7-50 3
+A model has `container ntp { leaf-list server { type string; } }` in module `acme-sys`. Which YAML is correct for two servers?
++ `acme-sys:ntp:\n  server:\n    - 10.0.0.1\n    - 10.0.0.2`
+- `acme-sys:ntp:\n  - server: 10.0.0.1\n  - server: 10.0.0.2`
+- `acme-sys:ntp:\n  server: 10.0.0.1\n  server: 10.0.0.2`
+- `acme-sys:ntp:\n  server:\n    - name: 10.0.0.1\n    - name: 10.0.0.2`
+! A leaf-list is an array of plain values. Repeating a key is invalid, and `name` does not exist in the model.
+
+? 2.7-51 2
+You need interface configuration that works on IOS XE and on another vendor. Which model should you start with?
++ `openconfig-interfaces`
+- `Cisco-IOS-XE-native`
+- `Cisco-IOS-XE-interfaces-oper`
+- `cisco-xe-ietf-ip-deviation`
+! OpenConfig is written to be vendor neutral. A deviation module only records where a platform departs from a standard.
+
+? 2.7-70 2
+In the tree below, which nodes may be left out of a valid payload?
+```text
++--rw server* [name]
+   +--rw name       string
+   +--rw port?      uint16
+   +--rw vrf?       string
+```
++ `port` and `vrf`
+- `name` and `port`
+- `vrf` only
+- `name` only
+! The question mark marks optional nodes. A list key is always required.
+
+? 2.7-71 3
+A payload is rejected because `ipv4` is an unknown element. What is the fix?
+```json
+{"ietf-interfaces:interface": {
+  "name": "Loopback5",
+  "type": "iana-if-type:softwareLoopback",
+  "ipv4": {"address": [{"ip": "10.5.5.5", "netmask": "255.255.255.255"}]}
+}}
+```
++ Rename the member to `ietf-ip:ipv4`
+- Rename the member to `ietf-interfaces:ipv4`
+- Change `address` from an array to an object
+- Replace `netmask` with `subnet-mask`
+! `ipv4` comes from module `ietf-ip`, which augments the interface. The module changes there, so the prefix is needed.
+
+? 1.3-01 1
+Which header value tells IOS XE that the body is RESTCONF JSON?
++ `Content-Type: application/yang-data+json`
+- `Content-Type: application/json; yang=true`
+- `Accept: application/restconf+json`
+- `Accept: application/netconf-data+json`
+! `Content-Type` describes what you send. RFC 8040 defines the media type `application/yang-data+json`.
+
+? 1.3-02 2
+Which method changes only an interface description and keeps its IP address?
++ PATCH
+- PUT
+- POST
+- OPTIONS
+! PATCH merges. PUT would replace the whole interface with what you sent. POST creates a child resource.
+
+? 1.3-03 2
+Which path reads GigabitEthernet1/0/5 with RESTCONF?
++ `/restconf/data/ietf-interfaces:interfaces/interface=GigabitEthernet1%2F0%2F5`
+- `/restconf/data/ietf-interfaces:interfaces/interface=GigabitEthernet1/0/5`
+- `/restconf/data/ietf-interfaces:interfaces/interface/GigabitEthernet1%2F0%2F5`
+- `/restconf/config/ietf-interfaces:interfaces/interface=GigabitEthernet1%2F0%2F5`
+! The key follows an equals sign, and slashes inside it are encoded as `%2F`. The datastore resource is `/data`.
+
+? 1.3-04 2
+A POST to create a VLAN returns **409**. What happened?
++ The VLAN already exists on the device
+- The JSON body has a syntax error in it
+- The account does not have enough rights
+- The device is busy with another commit
+! POST creates only. Use PUT or PATCH if the resource may already be there.
+
+? 1.3-05 2
+Every RESTCONF call to an IOS XE switch returns 404, even `/restconf/data`. NETCONF works. What is the most likely cause?
++ `restconf` is missing from the configuration
+- `netconf-yang` is missing from the configuration
+- The user has privilege level 1 on the switch
+- The Accept header is asking for XML output
+! NETCONF and RESTCONF are enabled separately. RESTCONF also needs `ip http secure-server`.
+
+? 1.3-06 2
+Which query parameter returns only operational state?
++ `?content=nonconfig`
+- `?content=config`
+- `?depth=state`
+- `?with-defaults=trim`
+! `content` accepts `config`, `nonconfig` or `all`.
+
+? 1.3-07 3
+A PUT to an existing interface succeeds. Which status code is expected?
++ 204
+- 202
+- 206
+- 304
+! A PUT returns 201 when it creates the resource and 204 when it replaces one that exists.
+
+? 1.3-08 2
+Match the task to the RESTCONF method.
+Create a child and fail if it exists => POST
+Replace the whole resource => PUT
+Merge a small change => PATCH
+Read only => GET
+! These four cover most questions on objective 1.3.
+
+? 1.3-09 3
+Complete the path for the OSPF configuration of IOS XE.
+```text
+/restconf/data/Cisco-IOS-XE-native:native/router/___:router-ospf
+```
+= Cisco-IOS-XE-ospf
+! `router-ospf` is added by the module `Cisco-IOS-XE-ospf`, so the path needs that module's name.
+
+? 1.3-10 2
+RESTCONF replies **415 Unsupported Media Type** to a PATCH. What should you change?
++ The Content-Type header
+- The Accept-Language header
+- The interface name in the URL
+- The HTTP method to POST
+! 415 is about the format you sent. If the **reply** format were the problem, you would see 406.
+
+? 1.3-11 2
+You need the serial numbers of the parts in an IOS XE switch. Which request do you send?
++ `GET .../data/Cisco-IOS-XE-device-hardware-oper:device-hardware-data`
+- `GET .../data/Cisco-IOS-XE-native:native?content=config`
+- `POST .../operations/Cisco-IOS-XE-device-hardware-oper:serial`
+- `PATCH .../data/ietf-interfaces:interfaces?fields=serial`
+! Serial numbers are operational data, so they are in an `-oper` module and can only be read.
+
+? 1.3-12 3
+What does this PATCH to `.../native/router/Cisco-IOS-XE-ospf:router-ospf` do on a router that already runs OSPF 1 with network 10.1.0.0?
+```json
+{"Cisco-IOS-XE-ospf:router-ospf": {"ospf": {"process-id": [
+  {"id": 1, "network": [
+    {"ip": "10.2.0.0", "wildcard": "0.0.255.255", "area": 0}]}
+]}}}
+```
++ It adds network 10.2.0.0 and keeps 10.1.0.0
+- It replaces network 10.1.0.0 with 10.2.0.0
+- It starts a second OSPF process beside 1
+- It fails, because process 1 already exists
+! PATCH merges at every level. The key `id: 1` finds the existing process, and the new entry joins its `network` list.
+
+? 1.3-50 3
+What does this request do?
+```http
+DELETE /restconf/data/Cisco-IOS-XE-native:native/vlan/Cisco-IOS-XE-vlan:vlan-list=30
+```
++ Removes only VLAN 30
+- Removes the first 30 VLANs
+- Removes every VLAN except 30
+- Removes the name of VLAN 30
+! `=30` is the list key, so the target is one entry. Without the key it would name the whole list.
+
+? 1.3-51 2
+You want to see only the name and the `enabled` flag of all interfaces in one small reply. What do you add?
++ `?fields=interface(name;enabled)`
+- `?filter=interface[name,enabled]`
+- `?depth=interface/name/enabled`
+- `?select=name&select=enabled`
+! `fields` selects nodes. `depth` takes a number and limits the levels returned.
+
+? 1.3-52 3
+IOS XE rejects this body in a PATCH to `.../native/vlan`, because it does not recognise the names. Which change fixes it?
+```json
+{"vlan": {"vlan-list": [{"id": 40, "name": "IOT"}]}}
+```
++ Add module names to `vlan` and `vlan-list`
+- Change the VLAN ID from a number to a string
+- Wrap the whole body in an element `native`
+- Change `vlan-list` from an array to an object
+! It should be `Cisco-IOS-XE-native:vlan` and `Cisco-IOS-XE-vlan:vlan-list`.
+
+? 1.3-73 3
+A script adds a VLAN with RESTCONF and gets 204. After a reload the VLAN is gone. Which call was missing?
++ `POST /restconf/operations/cisco-ia:save-config`
+- `POST /restconf/data/Cisco-IOS-XE-native:native`
+- `PUT /restconf/data/Cisco-IOS-XE-native:startup`
+- `PATCH /restconf/operations/ietf-netconf:commit`
+! RESTCONF changed only the running configuration. `save-config` is an RPC, so it is a POST under `/operations`.
+
+? 1.3-71 2
+Where does a RESTCONF client find the root path of the API?
++ `/.well-known/host-meta`
+- `/restconf/operations`
+- `/api/v1/discovery`
+- `/dna/system/api/v1`
+! RFC 8040 defines this discovery resource. Most platforms answer with `/restconf`.
+
+? 1.3-72 3
+You add an ACL entry with PUT on the ACL `MGMT-IN`, and the body has one entry. The ACL had five. What is the result?
++ The ACL now has only the one entry
+- The ACL now has six entries in order
+- The request fails with a 409 conflict
+- The entry is stored but is not active
+! PUT replaced the list. On a management ACL that could lock you out, so use PATCH and keep a rollback.
+
+? 1.1-01 1
+Which connection plugin manages an IOS XE switch over CLI?
++ `ansible.netcommon.network_cli`
+- `ansible.builtin.ssh`
+- `ansible.builtin.winrm`
+- `ansible.builtin.local_connection`
+! `ssh` expects a Linux host that can run Python. Network devices need `network_cli`, plus `ansible_network_os`.
+
+? 1.1-02 2
+A switch has VLANs 10, 20 and 30. What remains after this task?
+```yaml
+- cisco.ios.ios_vlans:
+    config:
+      - vlan_id: 20
+        name: USERS
+    state: overridden
+```
++ VLAN 20 only, plus the built-in VLANs
+- VLANs 10, 20 and 30, with 20 renamed
+- VLANs 10 and 30, because 20 is replaced
+- No VLANs, because the task will fail
+! `overridden` makes the device match the list exactly. `merged` would have kept 10 and 30.
+
+? 1.1-03 2
+Which state shows the CLI a module **would** send, without connecting to a device?
++ `rendered`
+- `gathered`
+- `parsed`
+- `replaced`
+! `gathered` reads from a device. `parsed` turns saved text into data.
+
+? 1.1-04 1
+Which command previews a playbook and shows the changed lines?
++ `ansible-playbook site.yml --check --diff`
+- `ansible-playbook site.yml --syntax-check`
+- `ansible-playbook site.yml --list-tasks`
+- `ansible-playbook site.yml --step --verbose`
+! `--syntax-check` only parses the file. `--step` asks before each task but really runs it.
+
+? 1.1-05 2
+A handler restarts a service when a task notifies it. Three tasks notify it, but only one reports `changed`. How many times does it run?
++ Once
+- Never
+- Twice
+- Three times
+! Handlers run once at the end of the play, however many tasks notified them. A task with no change does not notify.
+
+? 1.1-06 1
+Put the playbook elements in order from the outside in.
+# Play
+# Task list
+# Task
+# Module
+# Module parameter
+! A playbook is a list of plays. Each play has tasks. Each task calls one module with parameters.
+
+? 1.1-07 2
+Where should a device password be kept in an Ansible project?
++ In a file encrypted with `ansible-vault`
+- In `group_vars` as a plain text variable
+- In the inventory file next to the host
+- In a comment at the top of the playbook
+! Vault encrypts the file so it can live in Git. The vault password itself stays outside the repository.
+
+? 1.1-08 3
+`vlan_name` is set in role defaults, in `group_vars`, and with `-e` on the command line. Which value is used?
++ The one given with `-e`
+- The one in `group_vars`
+- The one in role defaults
+- The one loaded last
+! Extra variables have the highest precedence. Role defaults have the lowest.
+
+? 1.1-09 2
+A run reports `changed=1` for the same task every time, although nothing on the switch changes. What is the likely cause?
++ `ios_config` sends lines in abbreviated form
+- `ios_vlans` is used with `state: merged`
+- The switch is a member of two inventory groups
+- `gather_facts` is set to `false` for the play
+! `ios_config` compares text. `int gi1/0/5` never equals the full line in the running config, so it is sent every time. Write lines in full, or use a resource module.
+
+? 1.1-10 2
+Complete the task that collects the serial number and model.
+```yaml
+- name: Asset data
+  cisco.ios.___:
+    gather_subset: [hardware]
+```
+= ios_facts
+! The results appear as `ansible_net_serialnum`, `ansible_net_model` and `ansible_net_version`.
+
+? 1.1-11 3
+Which two modules or states read the current VLANs as structured data without changing them? (Choose two.)
++ `ios_facts` with `gather_network_resources: [vlans]`
++ `ios_vlans` with `state: gathered`
+- `ios_vlans` with `state: rendered`
+- `ios_config` with `backup: true`
+- `ios_vlans` with `state: deleted`
+! `rendered` never contacts the device. `backup` saves the running config as text.
+
+? 1.1-12 2
+Complete the module that manages the OSPF process and its networks.
+```yaml
+- cisco.ios.___:
+    config:
+      processes:
+        - process_id: 1
+          network:
+            - address: 10.1.0.0
+              wildcard_bits: 0.0.255.255
+              area: 0
+```
+= ios_ospfv2
+! `ios_ospfv2` manages the routing process. `ios_ospf_interfaces` manages settings on an interface, such as cost and timers.
+
+? 1.1-13 3
+`MGMT-IN` on the switch has entries 10 and 20. What does it have after this task?
+```yaml
+- cisco.ios.ios_acls:
+    config:
+      - afi: ipv4
+        acls:
+          - name: MGMT-IN
+            acl_type: extended
+            aces:
+              - sequence: 15
+                grant: permit
+                protocol: tcp
+                source: { host: 10.10.9.9 }
+                destination: { any: true, port_protocol: { eq: "22" } }
+    state: merged
+```
++ Entries 10, 15 and 20
+- Entry 15 only
+- Entries 10 and 15
+- Entries 15, 10 and 20
+! `merged` adds and keeps the rest. The sequence number places the new entry between the two others, and order matters because the first match wins.
+
+? 1.1-50 3
+What does this play do to an interface that is **not** in the list?
+```yaml
+- cisco.ios.ios_l3_interfaces:
+    config:
+      - name: GigabitEthernet2
+        ipv4:
+          - address: 10.2.2.1/24
+    state: replaced
+```
++ Nothing, only GigabitEthernet2 is affected
+- Its IP address is removed from the device
+- Its IP address is changed to 10.2.2.1/24
+- It is shut down until it is added to the list
+! `replaced` works per listed item. `overridden` would remove the addresses of the others.
+
+? 1.1-51 2
+A playbook fails with "couldn't resolve module/action 'cisco.ios.ios_acls'". What is the fix?
++ Install the `cisco.ios` collection
+- Set `gather_facts: true` in the play
+- Add the device to `known_hosts`
+- Change the connection to `httpapi`
+! The module is not on the control node. Run `ansible-galaxy collection install cisco.ios`, and pin it in `requirements.yml`.
+
+? 1.1-52 2
+You want to test a playbook on one of 200 switches first. Which option do you use?
++ `--limit sw17`
+- `--tags sw17`
+- `--skip-tags all`
+- `--start-at-task sw17`
+! `--limit` filters hosts. Tags filter tasks.
+
+? 1.1-70 3
+A play updates 40 WAN routers. You want 5 at a time and a full stop if any router fails. Which keywords do you set on the play?
++ `serial: 5` and `max_fail_percentage: 0`
+- `forks: 5` and `any_unreachable_fatal: true`
+- `throttle: 5` and `failed_when: true`
+- `async: 5` and `poll: 0`
+! `serial` makes batches. `max_fail_percentage: 0` stops the play when any host in a batch fails. `forks` only limits parallel work and does not make batches.
+
+? 1.1-71 2
+Which task runs only on IOS XE hosts?
++ `when: ansible_network_os == 'cisco.ios.ios'`
+- `loop: "{{ groups['cisco.ios.ios'] }}"`
+- `register: cisco.ios.ios`
+- `notify: ansible_network_os is cisco.ios.ios`
+! `when` is the condition. `loop` repeats, `register` stores a result and `notify` calls a handler.
+
+? 1.1-72 2
+A playbook must read data from Catalyst Center over its REST API. Where does the module code run?
++ On the Ansible control node
+- On the Catalyst Center host
+- On each of the managed switches
+- On the GitLab server itself
+! Network and API modules run locally on the control node. Nothing is installed on the controller or the switches.
+
+? 1.2-01 1
+Which command downloads the providers a configuration needs?
++ `terraform init`
+- `terraform plan`
+- `terraform validate`
+- `terraform refresh`
+! `init` also prepares the backend and writes `.terraform.lock.hcl`.
+
+? 1.2-02 2
+A plan shows `-/+ iosxe_interface_vlan.users (forces replacement)`. What will happen on apply?
++ The interface is destroyed and then created again
+- The interface is updated with no break in service
+- The interface is created beside the one that exists
+- The interface is removed from the state file only
+! `~` would be an update in place. A replacement on a live gateway interrupts traffic.
+
+? 1.2-03 2
+Why must `terraform.tfstate` stay out of Git? (Choose two.)
++ It can contain secrets in plain text
++ Two people could overwrite each other's state
+- Git cannot store files that hold JSON
+- Terraform deletes it after each apply
+- It holds the provider's source code
+! A remote backend solves both problems with encryption and locking.
+
+? 1.2-04 2
+Which expression makes Terraform create the VLAN before the interface **without** `depends_on`?
+```hcl
+resource "iosxe_interface_vlan" "gw" {
+  name = ___
+}
+```
+= iosxe_vlan.users.vlan_id
+! Referring to another resource's attribute creates an implicit dependency. The resource here is `iosxe_vlan` named `users`.
+
+? 1.2-05 3
+A list variable holds VLANs `[10, 20, 30]` and a resource uses `count`. You remove 10 from the list. What does the plan show?
++ Changes to several VLANs, as positions have shifted
+- One VLAN destroyed, which is the VLAN with ID 10
+- No changes, as `count` ignores any elements that you remove
+- An error, as `count` cannot be made any smaller
+! `count` tracks by index: item 0 was 10 and is now 20. `for_each` tracks by key, so only VLAN 10 would go.
+
+? 1.2-06 2
+Someone changed a VLAN name by hand. Which command shows this without proposing to change the device?
++ `terraform plan -refresh-only`
+- `terraform apply -auto-approve`
+- `terraform state rm`
+- `terraform fmt -check`
+! It compares state with the real device. A normal `plan` would propose to put the name back.
+
+? 1.2-07 2
+An existing tenant must come under Terraform control. What is the right first step after writing the resource block?
++ Import the tenant into the state
+- Apply, so that the tenant is adopted
+- Destroy the tenant and create it again
+- Add the tenant as a `data` source
+! Without an import, Terraform would try to create it and fail because it exists. A data source only reads.
+
+? 1.2-08 1
+What does `sensitive = true` do for a variable?
++ Hides the value in plan and apply output
+- Encrypts the value inside the state file
+- Stops the value from being sent to the API
+- Reads the value from a secrets manager
+! The value is still in the state file in plain text. Protect the state itself.
+
+? 1.2-09 2
+Put the pipeline steps for Terraform in order.
+# terraform init
+# terraform validate
+# terraform plan -out=tfplan
+# Review and approve the plan
+# terraform apply tfplan
+! Applying the saved plan file guarantees that what was approved is what runs.
+
+? 1.2-10 1
+Match the Terraform block to its purpose.
+`resource` => Creates and manages an object
+`data` => Reads an existing object
+`provider` => Configures access to a platform
+`output` => Publishes a value after apply
+! `variable` is the fifth one to know. It takes input.
+
+? 1.2-11 2
+You delete a `resource` block and run apply. What happens?
++ Terraform destroys the real object
+- Terraform forgets the object and leaves it
+- Terraform reports an error and stops
+- Terraform disables the object for later
+! The code is the desired state. To stop managing an object without destroying it, remove it from the state instead.
+
+? 1.2-12 3
+Which entry permits HTTPS from 10.10.0.0/16 with the IOS XE provider?
++ `source_prefix = "10.10.0.0"\nsource_prefix_mask = "0.0.255.255"\ndestination_any = true\ndestination_port_equal = "443"`
+- `source_prefix = "10.10.0.0"\nsource_prefix_mask = "255.255.0.0"\ndestination_any = true\ndestination_port_equal = "443"`
+- `source_any = true\ndestination_prefix = "10.10.0.0"\ndestination_prefix_mask = "0.0.255.255"\ndestination_port_equal = "443"`
+- `source_prefix = "10.10.0.0"\nsource_prefix_mask = "0.0.255.255"\ndestination_any = true\nsource_port_equal = "443"`
+! The attribute is called a mask, but IOS XE ACLs use a **wildcard**. The clients are the source, and 443 is the **destination** port.
+
+? 1.2-13 2
+You need an asset report of a tenant that another team manages. Which pair of Terraform blocks fits?
++ `data` to read it and `output` to show it
+- `resource` to read it and `output` to show it
+- `data` to read it and `resource` to show it
+- `variable` to read it and `data` to show it
+! A `resource` would make Terraform the owner. A `data` source reads and never changes the object.
+
+? 1.2-50 3
+Two engineers run apply at the same moment with a shared remote backend. The second sees "Error acquiring the state lock". What should happen?
++ Wait for the first to finish, then plan again
+- Run `force-unlock` at once and then apply
+- Delete the state file and run init again
+- Copy the state to a laptop and then apply it there
+! The lock is doing its job. `force-unlock` is only for a lock left behind by a run that crashed.
+
+? 1.2-51 2
+What does this block create?
+```hcl
+resource "iosxe_vlan" "this" {
+  for_each = { "20" = "USERS", "30" = "VOICE" }
+  vlan_id  = each.key
+  name     = each.value
+}
+```
++ Two VLANs, with IDs 20 and 30
+- One VLAN with ID 20, named VOICE
+- Two VLANs, named "20" and "30"
+- Thirty VLANs, starting at ID 20
+! `each.key` is the ID and `each.value` is the name. Their addresses are `iosxe_vlan.this["20"]` and `["30"]`.
+
+? 1.2-52 2
+Which file should be committed so that everybody uses the same provider versions?
++ `.terraform.lock.hcl`
+- `terraform.tfstate`
+- `.terraform/providers`
+- `terraform.tfstate.backup`
+! The lock file records exact versions and checksums. State and the `.terraform` directory stay out of Git.
+
+? 1.2-70 2
+A team uses the ACI provider and must read an existing tenant's ID without managing it. What do they write?
++ `data "aci_tenant" "prod" { name = "PROD" }`
+- `resource "aci_tenant" "prod" { name = "PROD" }`
+- `provider "aci_tenant" "prod" { name = "PROD" }`
+- `import "aci_tenant" "prod" { name = "PROD" }`
+! `data` reads only. `resource` would try to create and own the tenant.
+
+? 1.2-71 3
+`terraform validate` passes in the pipeline, but `plan` then fails because the switch rejects the login. Why did `validate` not find this?
++ It never contacts the device
+- It runs only after the state is locked
+- It needs `-out` to check a login
+- It ignores blocks named `provider`
+! `validate` checks syntax, types and rules built into the provider, such as a VLAN range of 1 to 4094. Credentials and reachability are first tested by `plan`.
+
+? 1.2-73 3
+What will IOS XE be told to do with this resource?
+```hcl
+resource "iosxe_ospf" "core" {
+  process_id = 1
+  networks = [{
+    ip       = "10.1.0.0"
+    wildcard = "0.0.0.255"
+    area     = "0"
+  }]
+}
+```
++ Run OSPF on interfaces in 10.1.0.0/24
+- Run OSPF on interfaces in 10.1.0.0/16
+- Run OSPF on interfaces outside 10.1.0.0
+- Run OSPF only on interface 10.1.0.0
+! The wildcard 0.0.0.255 leaves only the last octet free, which is a /24. A /16 needs 0.0.255.255.
+
+? 1.5-01 1
+A team with **no coding skills** must automate one approval workflow in two weeks. What fits best?
++ A low-code workflow tool with ready-made steps
+- A custom Python application with its own API
+- A set of Terraform modules with remote state
+- A gNMI collector with a custom user interface
+! Limited skills, a short deadline and a simple flow point to low-code.
+
+? 1.5-02 2
+A company creates and removes complete branch networks every week and wants a preview of each change. What fits best?
++ Terraform
+- Ansible ad hoc commands
+- A shell script with SSH
+- A Webex bot
+! Creating and removing resources with a lifecycle, plus a plan step, is Terraform's strength.
+
+? 1.5-03 2
+Which requirement is the best argument **for** a custom Python application?
++ Unusual logic that joins four internal systems
+- Setting VLANs on switches from a single vendor
+- Showing the difference before a change is made
+- Letting non-programmers build simple workflows
+! Custom code earns its cost only when existing tools cannot express the logic.
+
+? 1.5-04 2
+Match the need to the best approach.
+Preview and lifecycle of cloud resources => Terraform
+Repeatable changes on existing switches => Ansible
+Quick workflow with no programmers => Low-code tool
+Unique integration logic => Python application
+! Look for these clue words in the scenario.
+
+? 1.5-05 2
+What is a typical disadvantage of no-code automation?
++ Complex logic and version control are harder
+- It cannot connect to controllers with an API
+- It needs an agent on every network device
+- It works only when a developer runs it
+! You trade flexibility for speed. Exported workflows can often go in Git, but reviews are harder to read.
+
+? 1.5-06 2
+Which statement about Ansible and Terraform is correct?
++ Terraform keeps a state file and Ansible does not
+- Ansible needs an agent and Terraform does not
+- Terraform runs tasks strictly from top to bottom
+- Ansible cannot change devices that already exist
+! Neither needs an agent on the device. Terraform's order comes from dependencies, while Ansible's tasks run in order.
+
+? 1.5-07 3
+A supported Ansible collection does 95% of the job. The rest is one unusual calculation. What is the best choice?
++ Use the collection with a small custom filter
+- Write the whole solution as a Python application
+- Do the calculation by hand before every change
+- Wait until the collection supports the calculation
+! Keep the supported part and extend only the gap. That gives the least code to maintain.
+
+? 1.5-08 2
+An auditor asks who approved each network change and what it contained. Which design answers this best?
++ Infrastructure as code in Git with merge requests
+- A shared administrator account used by scripts
+- Low-code flows started from a personal laptop
+- Weekly exports of every running configuration to disk
+! Git records the change, the author, the review and the time. A shared account hides who did what.
+
+? 1.5-50 2
+Network engineers know Ansible well. A manager wants to change to Terraform because "it is modern". The work is weekly ACL updates on existing routers. What do you recommend?
++ Stay with Ansible, as it fits the work and the skills
+- Move to Terraform, as declarative tools are always better
+- Build a Python portal, as it avoids the choice of a tool
+- Use both for every ACL, as one can check the other
+! The work is configuration on existing devices, and the team is already skilled. Changing brings cost and no stated benefit.
+
+? 1.5-70 2
+A solution must configure VLANs on switches from three vendors with one data format. Which choice helps most?
++ OpenConfig YANG models
+- Cisco IOS XE native models
+- Meraki dashboard templates
+- Catalyst Center workflows
+! OpenConfig is vendor neutral. The other three are tied to Cisco platforms.

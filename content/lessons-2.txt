@@ -1,0 +1,350 @@
+@@ 2.1 | 2.1 | Git operations that matter | 14
+~ Merge, cherry-pick, reset, checkout and revert. Know which ones rewrite history.
+# The three places your work lives
+1. **Working tree**: the files you edit.
+2. **Index** (staging area): what `git add` has selected.
+3. **Repository**: commits. `HEAD` points to where you are now.
+```bash
+git switch -c feature/vlan30     # new branch, same as checkout -b
+git add vlans.yml
+git commit -m "Add voice VLAN"
+git push -u origin feature/vlan30
+```
+# Merging a branch
+- **Fast-forward**: main has not moved, so its pointer slides forward. No new commit.
+- **Merge commit**: both sides moved, so Git makes a commit with **two parents**. Force one with `--no-ff`.
+- **Squash**: `git merge --squash feature` puts all the branch's changes in the index as one set. **You still have to commit.** The result has one parent and Git does not record the branch as merged.
+```bash
+git switch main
+git merge --squash feature/vlan30
+git commit -m "Add voice VLAN"
+```
+# Resolving a conflict
+A conflict happens when both sides change the same lines. Git marks the file:
+```text vlans.yml
+<<<<<<< HEAD
+name: VOICE
+=======
+name: PHONES
+>>>>>>> feature/vlan30
+```
+The top part is **your current branch**, the bottom part is the branch coming in. Edit the file to what you want, delete the markers, then `git add` it and `git commit`. To give up, run `git merge --abort`.
+# Cherry-pick one commit
+`git cherry-pick a1b2c3d` copies **one commit** onto the current branch. The copy has a **new hash**. Use it to bring a single fix to a release branch without the rest of the work.
+# Reset moves the branch pointer
+| Command | Branch pointer | Index | Working files |
+| `git reset --soft HEAD~1` | Moves | Kept | Kept |
+| `git reset --mixed HEAD~1` (default) | Moves | Reset | Kept |
+| `git reset --hard HEAD~1` | Moves | Reset | **Overwritten** |
+!trap `--hard` destroys uncommitted work. Lost **commits** can usually be found with `git reflog`. Uncommitted edits cannot.
+# Revert adds an opposite commit
+`git revert a1b2c3d` makes a **new** commit that undoes an older one. History stays intact, so it is safe on a **shared** branch. To revert a merge commit, say which parent to keep: `git revert -m 1 <merge>`.
+| Situation | Use |
+| Bad commit already pushed to main | `git revert` |
+| Bad commit only on your laptop | `git reset` |
+# Checkout does two jobs
+- `git checkout main` moves you to a branch. The newer command is `git switch main`.
+- `git checkout -- vlans.yml` throws away edits to a file. The newer command is `git restore vlans.yml`.
+- `git checkout a1b2c3d` goes to a commit and leaves you in **detached HEAD**. New commits there belong to no branch, so create one with `git switch -c name` before you leave.
+
+@@ 2.3 | 2.3 | Building a GitLab CI/CD pipeline | 15
+~ Build, prevalidate, deploy, post-validate.
+# How the pieces fit
+A file called `.gitlab-ci.yml` in the root of the repo defines the **pipeline**. A pipeline has **stages**. Each stage has **jobs**. A **runner** is the machine that executes the jobs.
+- Stages run in order. Jobs in the **same** stage run in parallel.
+- If a job fails, later stages do not run.
+- Each job starts in a clean container.
+# The four stages Cisco names
+```yaml .gitlab-ci.yml
+stages:
+  - build
+  - prevalidation
+  - deploy
+  - postvalidation
+
+variables:
+  ANSIBLE_HOST_KEY_CHECKING: "true"
+
+build_image:
+  stage: build
+  image: docker:27
+  services:
+    - docker:27-dind
+  script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+    - docker build -t "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA" .
+    - docker push "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA"
+
+lint_and_dry_run:
+  stage: prevalidation
+  image: "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA"
+  script:
+    - ansible-lint site.yml
+    - ansible-playbook -i inventory/cml.yml site.yml --check --diff
+
+deploy_production:
+  stage: deploy
+  image: "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA"
+  script:
+    - ansible-playbook -i inventory/prod.yml site.yml
+  environment:
+    name: production
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      when: manual
+
+verify_network:
+  stage: postvalidation
+  image: "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA"
+  script:
+    - pyats run job tests/post_job.py --testbed-file testbed.yml --archive-dir results
+  artifacts:
+    when: always
+    paths:
+      - results/
+    reports:
+      junit: results/junit.xml
+```
+# What each stage is for
+| Stage | Typical work |
+| Build | Make the container image with pinned tools |
+| Prevalidation | Lint, syntax check, dry run, test in CML, snapshot the network |
+| Deploy | Push the change, often behind a manual approval |
+| Post-validation | Compare with the snapshot, run pyATS, roll back if needed |
+# Keywords you must recognise
+- `rules` decides whether a job runs. It replaces the older `only` and `except`.
+- `when: manual` waits for a click. `when: on_failure` runs only if something earlier failed, which is right for a rollback job. `when: always` runs regardless.
+- `needs` lets a job start as soon as the named jobs finish, without waiting for the whole stage.
+- `artifacts` are **files passed to later stages** and kept for download.
+- `cache` speeds up **repeat runs**, such as downloaded packages. Never rely on a cache for correctness.
+- `allow_failure: true` lets the pipeline carry on after a failed job.
+- `include` and `extends` reuse configuration.
+!trap Artifacts and cache are not the same. To hand a Terraform plan file from one stage to the next, use **artifacts**.
+# Secrets
+Put passwords in **CI/CD variables**, never in the YAML. Mark them **masked** so that job logs hide them, and **protected** so that only protected branches and tags can use them.
+!trap A deploy job on an unprotected branch sees a protected variable as **empty**. That looks like a login failure.
+
+@@ 2.2 | 2.2 | Diagnosing a failed pipeline | 11
+~ Read the log from the first error, not the last line.
+# A method that works
+1. Which **stage** and **job** failed? Everything after it was skipped, not broken.
+2. Find the **first** error in the job log. Later errors are often its echo.
+3. Decide the type: the job never started, the environment is wrong, or the test found a real fault.
+4. Fix the cause, then rerun. Do not add `allow_failure` to get green.
+# Match the message to the cause
+| Log line | Cause | Fix |
+| `ModuleNotFoundError: No module named 'ncclient'` | Missing Python dependency | Add it to `requirements.txt` and rebuild |
+| `couldn't resolve module/action 'cisco.ios.ios_vlans'` | Collection not installed | `ansible-galaxy collection install -r requirements.yml` |
+| `ResolutionImpossible` or `conflicting dependencies` | Two packages need different versions | Align and pin the versions |
+| `Unsupported Terraform Core version` | Terraform is too old or too new for the code | Change the image tag or the constraint |
+| `ansible-lint: command not found` (exit 127) | Tool is not in the image | Install it or use the right image |
+| `This job is stuck because ... no runners online` | No runner has the job's **tags** | Fix the tags or register a runner |
+| `yaml invalid` before any job runs | Syntax error in `.gitlab-ci.yml` | Use the pipeline editor's validate tab |
+| `Authentication failed` on a feature branch only | Variable is **protected** | Protect the branch or change the variable |
+# Missing or incompatible
+A **missing dependency** fails at import or on "command not found". An **incompatible version** installs correctly, then fails with something odd such as `unexpected keyword argument` or `has no attribute`.
+```text job log
+$ python deploy.py
+Traceback (most recent call last):
+  File "deploy.py", line 14, in <module>
+    conn.send_command("show ver", use_genie=True)
+TypeError: send_command() got an unexpected keyword argument 'use_genie'
+```
+The package is there, so nothing is missing. The code needs a newer netmiko than the one installed. Pin the right version.
+!tip "It worked yesterday and nobody changed anything" points to an **unpinned** dependency or an `image: latest` tag that moved.
+# A failed test is good news
+```text job log
+FAILED tests/test_vlans.py::test_vlan_range
+  assert 5000 <= 4094
+ERROR: Job failed: exit code 1
+```
+The pipeline is healthy. The **change** is wrong: VLAN 5000 does not exist. Fix the data, not the test.
+
+@@ 2.5 | 2.5 | Reading a Docker Compose file | 10
+~ Interpret services, networks, volumes and links.
+# A full example
+```yaml compose.yml
+services:
+  netbox:
+    image: netboxcommunity/netbox:v4.1
+    ports:
+      - "8000:8080"
+    environment:
+      DB_HOST: postgres
+      DB_PASSWORD: ${DB_PASSWORD}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [frontend, backend]
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      retries: 10
+    networks: [backend]
+
+  worker:
+    build: ./worker
+    links:
+      - "postgres:db"
+    networks: [backend]
+
+networks:
+  frontend:
+  backend:
+    internal: true
+
+volumes:
+  pgdata:
+```
+# Services and ports
+Each service becomes one or more containers. `image` pulls one, `build` makes one from a Dockerfile.
+`"8000:8080"` means **host:container**. You browse to port 8000 on the host. Other containers on the same network use port **8080** and do not need the mapping.
+!trap `postgres` publishes no port, so your laptop cannot reach it. `netbox` still can, because they share the `backend` network.
+# Networks and names
+Containers on the same network find each other **by service name**. That is why `DB_HOST: postgres` works. Two containers with no network in common cannot talk. `internal: true` means no route to the outside.
+If you define no networks, Compose creates one called `default` and joins every service to it.
+# Volumes
+| Form | Type | Meaning |
+| `pgdata:/var/lib/postgresql/data` | Named volume | Docker manages it, survives `docker compose down` |
+| `./init.sql:/docker-entrypoint-initdb.d/init.sql:ro` | Bind mount | A file from the host, read only |
+!trap `docker compose down` keeps named volumes. `docker compose down -v` **deletes** them.
+# links and depends_on
+- `links` is a legacy option. Here it lets `worker` reach postgres under the extra name `db`. Services on a shared network can already use the service name.
+- `depends_on` sets start order. On its own it waits only for the container to **start**. With `condition: service_healthy` it waits for the health check to pass.
+`${DB_PASSWORD}` comes from your shell or a `.env` file. Keep that file out of Git.
+
+@@ 2.4 | 2.4 | Network simulation in Cisco Modeling Labs | 10
+~ Test the change on a digital twin before it touches production.
+# What CML gives you
+Cisco Modeling Labs (CML) runs virtual routers, switches and servers. A **lab** holds **nodes** (devices) joined by **links** between their **interfaces**. You can build it in the browser, with the REST API, with Python (`virl2_client`), with Ansible or with Terraform.
+- A **node definition** says what kind of device it is, such as `iosv` or `cat8000v`. An **image definition** is the software it boots.
+- The **day-0 configuration** is applied at first boot. Put a hostname, a management address, a user, SSH and RESTCONF in it so that your tools can log in.
+- An **external connector** joins the lab to the real world. In **NAT** mode nodes can reach out. In **bridge** mode nodes sit on your real network, so a CI runner can reach them.
+# A lab as a file
+Labs export to YAML, so they belong in Git next to your playbooks.
+```yaml lab.yaml
+lab:
+  title: vlan-change-test
+  version: 0.1.0
+nodes:
+  - id: n0
+    label: r1
+    node_definition: iosv
+    x: 0
+    y: 0
+    configuration: |-
+      hostname r1
+      username admin privilege 15 secret lab-only
+    interfaces:
+      - id: i0
+        slot: 0
+        label: GigabitEthernet0/0
+        type: physical
+  - id: n1
+    label: ext-conn-0
+    node_definition: external_connector
+    x: 200
+    y: 0
+    configuration: System Bridge
+    interfaces:
+      - id: i0
+        slot: 0
+        label: port
+        type: physical
+links:
+  - id: l0
+    n1: n0
+    i1: i0
+    n2: n1
+    i2: i0
+```
+# Drive it from Python
+```python
+import os
+from virl2_client import ClientLibrary
+
+client = ClientLibrary(
+    "https://cml.example.com",
+    os.environ["CML_USER"],
+    os.environ["CML_PASS"],
+    ssl_verify="/etc/ssl/corp-ca.pem",
+)
+lab = client.create_lab("vlan-change-test")
+r1 = lab.create_node("r1", "iosv", 0, 0)
+r2 = lab.create_node("r2", "iosv", 200, 0)
+r1.configuration = "hostname r1"
+lab.connect_two_nodes(r1, r2)
+lab.start()                       # waits until the nodes have converged
+print(lab.is_active())
+
+lab.stop()
+lab.wipe()                        # clear the disks
+lab.remove()                      # delete the lab
+```
+!trap Order matters at the end: **stop, wipe, remove**. A running lab cannot be removed.
+# Its place in a pipeline
+1. Create the lab from the file in Git.
+2. Start it and wait until the nodes have booted.
+3. Run the same playbook you will use in production, with a different inventory.
+4. Test with pyATS.
+5. Remove the lab, **even if the tests fail**. Use `when: always`.
+!tip A simulation proves logic and control plane behaviour. It does not prove hardware performance, ASIC features or optics.
+
+@@ 2.6 | 2.6 | Working from a source of truth | 10
+~ Decide once where the correct answer lives.
+# The idea
+A **source of truth** (SoT) holds the **intended** state: which devices, addresses, VLANs and roles should exist. The network holds the **actual** state. Automation makes actual match intended.
+If the two differ, the network has **drifted**. You fix the network, or you make an approved change to the source of truth. You never let a script copy live state over intent without review.
+| Store | Good at |
+| NetBox or Nautobot | Structured inventory, IP addresses, relationships, an API |
+| Git repository | Versioned files, reviews, rollback |
+| Controller (Catalyst Center, Meraki) | What is really deployed |
+| Vault | Secrets, which should never sit in the other three |
+Each kind of data should have exactly **one** owner.
+# Ansible dynamic inventory
+Instead of a hand-written host list, ask NetBox at run time.
+```yaml netbox_inventory.yml
+plugin: netbox.netbox.nb_inventory
+api_endpoint: https://netbox.example.com
+validate_certs: true
+config_context: true
+group_by:
+  - sites
+  - device_roles
+query_filters:
+  - status: active
+compose:
+  ansible_network_os: platform.slug
+```
+The token comes from the `NETBOX_TOKEN` environment variable. Test it with `ansible-inventory -i netbox_inventory.yml --graph`.
+# Python and pagination again
+```python
+import os
+import requests
+
+def netbox_devices(site):
+    url = "https://netbox.example.com/api/dcim/devices/"
+    headers = {"Authorization": f"Token {os.environ['NETBOX_TOKEN']}"}
+    params = {"site": site, "status": "active", "limit": 100}
+    found = []
+    while url:
+        r = requests.get(url, headers=headers, params=params, timeout=10)
+        r.raise_for_status()
+        page = r.json()
+        found += page["results"]
+        url, params = page["next"], None
+    return found
+```
+NetBox puts the next page's URL in the **body**, under `next`. It is `null` on the last page.
+# Event driven
+A **webhook** from the source of truth can start a pipeline when somebody approves a change. The flow is: approve in NetBox, webhook, GitLab pipeline, render, test in CML, deploy, validate.
+!trap If engineers still make changes by hand on devices, the source of truth is only a suggestion. Run a scheduled compare and report the drift.

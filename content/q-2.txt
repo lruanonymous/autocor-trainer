@@ -1,0 +1,661 @@
+? 2.1-01 1
+A bad commit is already on the shared `main` branch. What is the safest way to undo it?
++ `git revert <hash>`
+- `git reset --hard HEAD~1`
+- `git checkout HEAD~1`
+- `git branch -D main`
+! Revert adds an opposite commit and leaves history alone. Reset rewrites history that others already have.
+
+? 2.1-02 2
+You run `git merge --squash feature` on main. What is still needed?
++ `git commit`
+- `git push --force`
+- `git rebase main`
+- `git cherry-pick feature`
+! Squash only stages the combined changes. Nothing is recorded until you commit.
+
+? 2.1-03 2
+Which command takes **one** fix from `develop` to `release` and nothing else?
++ `git cherry-pick <hash>`
+- `git merge develop --no-ff`
+- `git reset <hash>`
+- `git revert <hash>`
+! Run it while you are on `release`. The copied commit gets a new hash.
+
+? 2.1-04 2
+Match each reset mode to what it keeps.
+`--soft` => Index and working files
+`--mixed` => Working files only
+`--hard` => Neither of them
+! All three move the branch pointer. `--mixed` is the default.
+
+? 2.1-05 2
+In this conflict, whose text is above the line of equals signs?
+```text
+<<<<<<< HEAD
+mtu: 9000
+=======
+mtu: 1500
+>>>>>>> feature/mtu
+```
++ The branch you are on now
+- The branch being merged in
+- The common ancestor of both
+- The latest commit on the remote
+! `HEAD` is the current branch. The lower part comes from `feature/mtu`.
+
+? 2.1-06 2
+Put the steps to resolve a merge conflict in order.
+# Run git merge and see the conflict
+# Edit the file and remove the markers
+# Run git add on the file
+# Run git commit
+! `git add` tells Git that the conflict in that file is resolved. `git merge --abort` is the way out.
+
+? 2.1-07 2
+You run `git checkout a1b2c3d` and Git warns about **detached HEAD**. What does that mean?
++ You are on a commit and not on a branch
+- Your branch has lost its remote server
+- Your last commit has been deleted
+- Your files contain merge conflicts
+! New commits here belong to no branch. Keep them with `git switch -c new-name`.
+
+? 2.1-08 3
+You ran `git reset --hard HEAD~2` by mistake. The two commits were never pushed. How do you find them?
++ `git reflog`
+- `git status`
+- `git stash list`
+- `git diff HEAD`
+! The reflog records where HEAD has been. Reset back to the hash it shows. Edits that were never committed are gone.
+
+? 2.1-09 2
+Complete the command that discards uncommitted edits to one file.
+```bash
+git ___ -- vlans.yml
+```
+= checkout | restore
+! `git checkout -- file` is the classic form and `git restore file` is the newer one. The edits cannot be recovered.
+
+? 2.1-50 3
+main has commits A-B. feature has A-B-C-D. On main you run `git merge feature` with default settings. What is the result?
++ main moves forward to D with no new commit
+- main gets a merge commit that has two parents
+- main gets one new commit that joins C and D
+- main stays at B until you run git commit
+! main has not moved since the branch was made, so Git fast-forwards. `--no-ff` would force a merge commit and `--squash` would combine C and D.
+
+? 2.1-51 3
+`git revert 9f8e7d6` fails with "is a merge but no -m option was given". What do you run?
++ `git revert -m 1 9f8e7d6`
+- `git reset -m 1 9f8e7d6`
+- `git revert --hard 9f8e7d6`
+- `git merge --abort 9f8e7d6`
+! A merge has two parents. `-m 1` says that parent 1, normally main, is the line to keep.
+
+? 2.1-52 2
+You committed too early on your own unpushed branch and want to add one more file to that commit. Which command leaves your changes staged?
++ `git reset --soft HEAD~1`
+- `git reset --hard HEAD~1`
+- `git revert HEAD`
+- `git checkout HEAD~1`
+! Soft reset undoes the commit and keeps everything staged. Add the file and commit again.
+
+? 2.1-70 2
+What is true of a commit made by `git cherry-pick`?
++ It has a new hash and the same change
+- It has the same hash and the same change
+- It removes the commit from its old branch
+- It brings all of the earlier commits along
+! The parent is different, so the hash is different. The original stays where it was.
+
+? 2.1-71 3
+A colleague pushed a revert of your feature. You fixed the bug on the feature branch and merge it again, but the original changes do not return. Why?
++ Git sees those commits as already merged
+- Git blocks a branch that has been reverted
+- Git deletes the branch after the revert
+- Git needs a squash to restore a feature
+! The revert undid the content, not the merge history. Revert the revert first, then merge the fix.
+
+? 2.1-73 2
+`git checkout main` stops with "Your local changes would be overwritten by checkout". You want to keep the edits. What do you do?
++ Commit or stash them, then check out main
+- Repeat the command and add the `-f` option
+- Run `git reset --hard`, then check out main
+- Delete the `.git` folder and clone it again
+! Git refuses because the switch would destroy your edits. `-f` and `reset --hard` both throw them away.
+
+? 2.3-01 1
+Jobs `lint` and `syntax` are both in stage `prevalidation`. How do they run?
++ In parallel, if runners are available
+- In the order they appear in the file
+- One after the other, by name
+- Only after the deploy stage
+! Jobs in the same stage run in parallel. Stages run one after another.
+
+? 2.3-02 2
+A plan file from `prevalidation` is needed in `deploy`. What do you use?
++ `artifacts`
+- `cache`
+- `variables`
+- `include`
+! Artifacts pass files between stages. A cache is only a speed-up and may be missing.
+
+? 2.3-03 1
+Put Cisco's four pipeline stages in order.
+# Build
+# Prevalidation
+# Deploy
+# Post-validation
+! These four are named in objective 2.3.
+
+? 2.3-04 2
+Complete the job so that somebody must click before it runs.
+```yaml
+deploy:
+  stage: deploy
+  script: ansible-playbook site.yml
+  when: ___
+```
+= manual
+! A manual job waits in the pipeline. Combine it with a `rules` entry so it appears only on `main`.
+
+? 2.3-05 1
+Which job should use `when: on_failure`?
++ Rollback
+- Lint
+- Build
+- Deploy
+! It runs only if a job in an earlier stage failed, which is exactly when you want a rollback.
+
+? 2.3-06 2
+Where should the device password for a deploy job come from?
++ A masked and protected CI/CD variable
+- A variable in the `.gitlab-ci.yml` file
+- A text file that is stored in the cache
+- An artifact that the build stage creates
+! Masked hides it in logs. Protected limits it to protected branches and tags.
+
+? 2.3-07 3
+What does this rule do?
+```yaml
+rules:
+  - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+```
++ Runs the job only in merge request pipelines
+- Runs the job after a merge request is closed
+- Skips the job whenever a merge request exists
+- Creates a merge request when the job succeeds
+! If no rule matches, the job is not added to the pipeline.
+
+? 2.3-08 2
+Match the task to its stage.
+Create a container image with pinned tools => Build
+Run `--check --diff` against a CML lab => Prevalidation
+Push the change to production => Deploy
+Compare pyATS snapshots => Post-validation
+! If a question describes a dry run or a lab test, it is prevalidation.
+
+? 2.3-09 2
+What does `needs: [lint]` change for a job in a later stage?
++ It starts as soon as `lint` has finished
+- It runs `lint` again before it starts
+- It waits for all jobs in every earlier stage
+- It copies the settings of `lint`
+! `needs` lets a job skip the wait for its whole previous stage. `extends` is what copies settings.
+
+? 2.3-50 3
+A pipeline deploys and then validates. Validation fails, but nobody can see the test report because it was lost. What fixes this?
++ `artifacts` with `when: always`
+- `cache` with `policy: push`
+- `allow_failure: true` on the job
+- `retry: 2` on the deploy job
+! By default artifacts are uploaded only when a job succeeds. `when: always` keeps the report from a failed run as well.
+
+? 2.3-51 2
+Which jobs belong in **prevalidation**? (Choose two.)
++ Run `ansible-lint`
++ Test the playbook in CML
+- Push the image to a registry
+- Restore the saved configuration
+- Compare snapshots after the change
+! Pushing an image is build. Restoring is rollback. Comparing after the change is post-validation.
+
+? 2.3-52 2
+What does `image: python:3.12-slim` in a job define?
++ The container in which the job's script runs
+- The container that the job builds and pushes
+- The virtual machine that hosts the runner
+- The version of Python on the managed device
+! Each job starts in a clean container made from that image.
+
+? 2.3-70 3
+A deploy job must run only on `main`, and only after approval. Which rule is right?
++ `if: '$CI_COMMIT_BRANCH == "main"'` with `when: manual`
+- `if: '$CI_COMMIT_BRANCH == "main"'` with `when: always`
+- `if: '$CI_COMMIT_TAG == "main"'` with `when: manual`
+- `if: '$CI_COMMIT_BRANCH != "main"'` with `when: never`
+! The condition picks the branch and `manual` adds the click. `main` is a branch, not a tag.
+
+? 2.3-71 2
+Why build a container image as the first stage of a network pipeline?
++ Every later job uses the same tool versions
+- GitLab cannot run a job without a new image
+- Devices download their software from the image
+- Images hide the CI/CD variables from the logs
+! It removes "works on my machine" problems and speeds up later jobs.
+
+? 2.3-72 2
+What is the result if `lint` in the first stage fails and `deploy` is in a later stage?
++ `deploy` does not run
+- `deploy` runs with a warning
+- `deploy` runs only the changed tasks
+- `deploy` runs after a short delay
+! A failed job stops later stages unless it has `allow_failure: true`.
+
+? 2.2-01 1
+A job log says `ModuleNotFoundError: No module named 'ncclient'`. What is the right fix?
++ Add `ncclient` to `requirements.txt`
+- Add `allow_failure: true` to the job
+- Increase the job timeout in GitLab
+- Restart the runner and try again
+! It is a missing dependency. Declare it with a version, so that every build has it.
+
+? 2.2-02 2
+The pipeline worked yesterday. Nobody changed the repository, but today the build fails with a new error. What is the most likely cause?
++ An unpinned dependency has a newer version
+- The Git history of the project was rewritten
+- The runner has another tag than yesterday
+- The protected variables have been masked
+! `latest` tags and packages with no version move by themselves. Pin them.
+
+? 2.2-03 2
+A job is **stuck** and never starts: "no active runners with tag `cml`". What do you check?
++ The tags on the job and on the runners
+- The password for the CML controller
+- The Python version in the job's image
+- The order of the stages in the YAML file
+! A job with tags runs only on a runner that has all of those tags.
+
+? 2.2-04 2
+Which log line shows an **incompatible version** and not a missing package?
++ `TypeError: unexpected keyword argument 'use_genie'`
+- `ModuleNotFoundError: No module named 'genie'`
+- `bash: ansible-lint: command not found`
+- `couldn't resolve module/action 'cisco.ios.ios_vlans'`
+! The function exists but is too old to know that argument. The other three are missing altogether.
+
+? 2.2-05 2
+A deploy job works on `main` but on `feature/x` the password variable is empty. Why?
++ The variable is protected and the branch is not
+- The variable is masked and cannot be printed
+- The variable name is too long for a branch
+- The variable was removed by the earlier build stage
+! Protected variables go only to protected branches and tags. Masking hides a value in logs but does not remove it.
+
+? 2.2-06 2
+A test job fails with `assert 5000 <= 4094`. What should you change?
++ The VLAN ID in the change
+- The limit in the test
+- The image of the test job
+- The timeout of the runner
+! The pipeline did its job. VLAN IDs stop at 4094, so the input data is wrong.
+
+? 2.2-07 3
+Put the diagnosis steps in order.
+# Find the first job that failed
+# Open its log and find the first error
+# Decide if it is environment, dependency or test
+# Fix the cause and run the pipeline again
+! Later jobs are skipped because of the first failure, so they carry no information.
+
+? 2.2-08 2
+`pip` reports `ResolutionImpossible`. What does this mean?
++ Two packages need versions that conflict
+- The package index cannot be resolved by DNS
+- The package was removed from the index
+- The Python version is not installed
+! Find a pair of versions that works together and pin both.
+
+? 2.2-50 3
+What is the cause of this failure?
+```text
+$ terraform init
+Error: Unsupported Terraform Core version
+This configuration does not support Terraform version 1.5.7.
+required_version = ">= 1.9.0"
+```
++ The job image has a Terraform version that is too old
+- The provider for the network device could not be downloaded
+- The state file was made with a different kind of backend
+- The credentials for the registry are not correct
+! Change the image to one with 1.9 or newer. Lowering the constraint could break features the code relies on.
+
+? 2.2-51 2
+A job fails with **exit code 127**. What does it usually mean?
++ The command was not found in the image
+- The job used more memory than allowed
+- The test suite found one failed test
+- The user cancelled the job by hand
+! Shells return 127 for "command not found". A process killed for memory often shows 137.
+
+? 2.2-70 3
+Prevalidation passes in CML. Deploy fails on production with "Invalid input detected" for one command. What is the most likely reason?
++ The lab runs a different software version
+- The runner has too little memory for the job
+- The GitLab server and the switch differ in time
+- The cache still holds an older playbook run
+! The device rejected the syntax. Keep the simulated image as close as possible to the production release.
+
+? 2.2-71 2
+A job fails at `docker build` with `Cannot connect to the Docker daemon`. The runner uses the Docker executor. What is missing?
++ The `docker:dind` service or socket access
+- The `Dockerfile` in the repository root
+- The `CI_REGISTRY_PASSWORD` variable value
+- The `artifacts` entry for the built image
+! The job's container has the client but no daemon. Docker-in-Docker provides one.
+
+? 2.5-01 1
+What does `ports: ["8080:80"]` mean?
++ Host port 8080 goes to container port 80
+- Host port 80 goes to container port 8080
+- The container opens both ports on the host
+- Ports 80 to 8080 are open in the container
+! Read it as host:container. You browse to 8080 on the host and the service listens on 80 inside.
+
+? 2.5-02 2
+In this file, how does `app` reach the database?
+```yaml
+services:
+  app:
+    image: netauto:1.0
+  db:
+    image: postgres:16
+```
++ With the hostname `db` on port 5432
+- With `localhost` on port 5432
+- With the IP address of the host
+- It cannot, as there is no network
+! Compose creates a default network and gives each service its name in DNS. `localhost` inside `app` is `app` itself.
+
+? 2.5-03 2
+What happens to the data when you run `docker compose down`?
+```yaml
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+```
++ It stays, because it is in a named volume
+- It is deleted together with the container
+- It is copied to the project directory
+- It is kept only if the image is unchanged
+! Only `down -v` removes named volumes.
+
+? 2.5-04 2
+Match the entry to its meaning.
+`pgdata:/data` => Named volume
+`./conf:/etc/app:ro` => Read-only bind mount
+`"443:8443"` => Published port
+`${DB_PASS}` => Value from the environment
+! A path that starts with `.` or `/` is a bind mount. A plain name is a volume.
+
+? 2.5-05 3
+The app starts before the database is ready, although `depends_on: [db]` is set. What fixes this?
++ A health check with `condition: service_healthy`
+- A published port on the database service
+- A `links` entry from the app service to the database service
+- A `restart: "no"` policy on the database
+! A plain `depends_on` waits only for the container to start, not for the service inside it.
+
+? 2.5-06 2
+What does `links: ["postgres:db"]` do?
++ Lets the service use `db` as another name for `postgres`
+- Lets the host use the name `db` to reach `postgres`
+- Copies the data of `postgres` into a volume called `db`
+- Starts a second copy of `postgres` with the name `db`
+! It is a legacy feature. On a shared network the service name works without it.
+
+? 2.5-07 2
+Which services can talk to `db`?
+```yaml
+services:
+  web:  { image: web:1,  networks: [front] }
+  api:  { image: api:1,  networks: [front, back] }
+  db:   { image: pg:16,  networks: [back] }
+networks: { front: {}, back: {} }
+```
++ `api` only
+- `web` only
+- `web` and `api`
+- None of them
+! Containers need a network in common. `web` is only on `front`.
+
+? 2.5-08 2
+What is the difference between `image` and `build` in a service?
++ `image` names an image to use, `build` makes one
+- `image` pulls every time, `build` uses no cache
+- `image` is for production, `build` is for tests
+- `image` starts a container, `build` stops it
+! With both present, Compose builds and tags the result with the image name.
+
+? 2.5-50 3
+You browse to `http://localhost:8080` and nothing answers. Other containers reach the app. Why?
+```yaml
+services:
+  app:
+    image: netauto:1.0
+    expose: ["8080"]
+```
++ `expose` does not publish a port on the host
+- `expose` needs the port as a number, not text
+- The app must join a network called `host`
+- The image must be built and not pulled
+! `expose` is for other containers. Use `ports: ["8080:8080"]` to reach it from the host.
+
+? 2.5-51 2
+What does `restart: unless-stopped` do?
++ Restarts the container, except after a manual stop
+- Restarts the container only after a clean exit
+- Restarts the container when a health check fails
+- Restarts the container only if the image changes
+! It also brings the container back after the host reboots, if it was running before.
+
+? 2.5-70 2
+Where does Compose look for the value of `${API_TOKEN}` by default?
++ The shell environment and a `.env` file
+- The `volumes` section of the same file
+- The image's own list of build arguments
+- The `environment` section of the service
+! Values in the shell win over the `.env` file. Keep `.env` out of Git.
+
+? 2.5-71 3
+Which statement about this network is correct?
+```yaml
+networks:
+  backend:
+    internal: true
+```
++ Its containers have no route to the outside
+- Its containers cannot talk to each other
+- Its containers share the host's IP address
+- Its containers must be started by hand
+! `internal` isolates the network from the outside. Containers inside it still reach each other.
+
+? 2.4-01 1
+What is the main reason to run a change in CML first?
++ To find logic errors without risk to production
+- To measure the forwarding rate of the hardware
+- To store the production configuration safely
+- To get a licence for the production devices
+! Virtual nodes prove control plane behaviour. They do not show real hardware performance.
+
+? 2.4-02 2
+What should the day-0 configuration of a CML node contain for automated tests? (Choose two.)
++ A management IP address and user account
++ The commands that enable SSH and RESTCONF
+- The complete change that is being tested
+- The results of the previous pyATS test run
+- The expected results of the OSPF check
+! Day 0 makes the node reachable. The tested change should come from your pipeline.
+
+? 2.4-03 2
+Put the CML pipeline steps in order.
+# Create the lab from the file in Git
+# Start the lab and wait for the nodes
+# Run the playbook against the lab
+# Run the pyATS tests
+# Stop, wipe and remove the lab
+! The clean-up must run even when a test fails, or old labs use up the server.
+
+? 2.4-04 2
+A CI runner outside CML must reach the simulated routers by SSH. What do you add to the lab?
++ An external connector in bridge mode
+- An unmanaged switch with no uplink
+- A second image definition for each router
+- A second network card in the runner
+! Bridge mode puts the nodes on a real network. NAT mode lets nodes reach out, but does not simply let others in.
+
+? 2.4-05 1
+Complete the `virl2_client` call that builds an empty lab.
+```python
+client = ClientLibrary(url, user, password)
+lab = client.___("vlan-test")
+```
+= create_lab
+! After that you use `create_node`, `connect_two_nodes` and `start`.
+
+? 2.4-06 2
+What is the difference between a node definition and an image definition?
++ The first describes the device type, the second its software
+- The first describes the topology, the second its cables
+- The first describes the user, the second the user's rights
+- The first describes the link, the second its bandwidth
+! One node definition, such as `iosv`, can have several software images.
+
+? 2.4-07 2
+Why keep the lab's YAML file in the same repository as the playbooks?
++ The test topology is versioned with the code
+- GitLab can then run routers without CML
+- CML can read topology files only from a repository
+- The runner can then log in to CML by itself
+! Any commit can then be tested on the topology it was written for.
+
+? 2.4-08 3
+`lab.remove()` fails with an error that the lab is running. What must come first?
++ `lab.stop()` and `lab.wipe()`
+- `lab.start()` and `lab.sync()`
+- `lab.download()` and `lab.start()`
+- `lab.create_node()` and `lab.stop()`
+! The order is stop, wipe, remove.
+
+? 2.4-50 2
+Which result can a CML simulation **not** give you reliably?
++ The throughput of a switch ASIC under load
+- The OSPF routes after an area is changed
+- The syntax errors in a new configuration
+- The effect of a new ACL on a test host
+! Virtual devices forward in software, so performance numbers mean nothing for hardware.
+
+? 2.4-70 3
+A pipeline starts a CML lab and runs a playbook at once. All hosts are UNREACHABLE. A second run ten minutes later works. What is the fix?
++ Wait until the nodes have booted and answer
+- Add more memory to the pipeline runner
+- Change the inventory to production hosts
+- Remove the external connector from the lab
+! Virtual devices need minutes to boot. Wait for convergence or for SSH to answer before you go on.
+
+? 2.6-01 1
+What does a source of truth hold?
++ The intended state of the network
+- The live counters of every interface
+- The backup of every device's memory
+- The passwords of every network user
+! Actual state lives on the devices. Secrets belong in a vault.
+
+? 2.6-02 2
+A nightly job finds that a switch has VLAN 99, which is not in NetBox. What is the correct term?
++ Configuration drift
+- Route flapping
+- State locking
+- Schema version mismatch
+! Actual and intended state differ. Remove the VLAN, or approve it and add it to the source of truth.
+
+? 2.6-03 2
+Complete the plugin line for a NetBox dynamic inventory.
+```yaml
+plugin: netbox.netbox.___
+api_endpoint: https://netbox.example.com
+```
+= nb_inventory
+! Ansible then builds the host list from NetBox at run time.
+
+? 2.6-04 2
+What is the main benefit of a dynamic inventory?
++ New devices appear without editing a file
+- Playbooks run without any credentials
+- Devices are configured without the need for modules
+- Tasks run faster on each single device
+! The host list is always as current as the source of truth.
+
+? 2.6-05 1
+Which data should **not** be kept in NetBox?
++ Device passwords
+- Device names
+- IP addresses
+- Rack positions
+! Put secrets in a secrets manager and refer to them.
+
+? 2.6-06 2
+Put the event-driven flow in order.
+# Engineer approves a change in the source of truth
+# Webhook starts the pipeline
+# Pipeline renders and tests the configuration
+# Change is deployed to the devices
+# Result is checked against the intent
+! No one copies values by hand, which removes a common source of errors.
+
+? 2.6-07 3
+A script reads devices from the NetBox API and gets 50 of 420. What did the author forget?
++ To follow the `next` URL in the reply
+- To send the request with a POST
+- To log in with an administrator account
+- To set the `Content-Type` header
+! NetBox puts the next page's URL in the JSON body, not in a Link header.
+
+? 2.6-08 2
+Two systems both claim to own VLAN names and they disagree. What is the best fix?
++ Choose one owner and have the other read from it
+- Update both systems by hand after every change
+- Use the value that was changed most recently
+- Merge both every night in a third database
+! Each kind of data should have exactly one owner.
+
+? 2.6-50 2
+A script finds drift and copies the live configuration into the source of truth automatically. What is the problem?
++ An unapproved change becomes the official intent
+- The devices will lose their configuration
+- The source of truth cannot store a configuration
+- The script will need an administrator's password
+! Drift might be a mistake or an attack. A person should decide which side is right.
+
+? 2.6-51 2
+Match the store to the data it should own.
+NetBox => IP addresses and device roles
+Git => Playbooks and templates
+Vault => Passwords and tokens
+Collector database => Counters and history
+! Clear ownership is the point of the design.
+
+? 2.6-70 2
+Which design uses a source of truth correctly?
++ Templates read data from NetBox and render the config
+- Engineers set devices by hand and then update NetBox
+- Each playbook contains its own list of IP addresses
+- Every device keeps a copy of the NetBox database
+! Data comes from one place and flows towards the devices.
+
+? 2.6-71 3
+NetBox says an interface is in VLAN 20. The switch has VLAN 30. A playbook with `state: replaced` runs with NetBox data. What is the result?
++ The switch interface is set to VLAN 20
+- NetBox is updated and now shows VLAN 30
+- The interface carries both VLAN 20 and 30
+- The playbook stops and reports a conflict
+! The playbook pushes intent to the device. It does not write back to NetBox.

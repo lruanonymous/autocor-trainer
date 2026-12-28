@@ -1,0 +1,285 @@
+@@ F1 | F | How this exam works and how to beat it | 6
+~ Know the target before you train for it.
+# What you are sitting
+350-901 AUTOCOR v2.0 is the core exam for CCNP Automation. It is **120 minutes** long. It replaced DEVCOR in February 2026, so be careful with older study material.
+| Domain | Weight |
+| Network Automation | 30% |
+| Infrastructure as Code | 30% |
+| Operations | 20% |
+| AI in Automation | 20% |
+Cisco does not publish the pass mark or the number of questions.
+# Read the verbs
+Cisco picks the verb in each objective on purpose. It tells you how deep to go.
+| Verb | What you must be able to do |
+| Describe | Explain it and compare it with alternatives |
+| Interpret | Read a file or output and say what it does |
+| Diagnose | Find the one thing that broke it |
+| Implement | Know the commands and the order |
+| Construct | Fill in the missing pieces of real code |
+Ten of the 24 objectives say **Construct**. You will not pass by reading alone, so this app gives you labs where you complete real files.
+# The seven platforms
+| Platform | What it runs | Where your script connects |
+| IOS XE | Routers and switches | Each device |
+| ACI | Data centre fabric | The APIC controller |
+| Meraki | Cloud-managed networks | The Meraki cloud dashboard |
+| Catalyst Center | Campus networks | The controller |
+| SD-WAN | WAN edge routers | SD-WAN Manager |
+| ISE | Identity and network access | The ISE admin node |
+| Webex Messaging | Chat spaces | The Webex cloud |
+You do not need every feature. You do need to know how each API logs you in, pages through results and tells you to slow down.
+!tip The same five configuration jobs repeat across objectives 1.1 to 1.4: VLANs, OSPF, asset management, interface settings and ACLs. Learn each job once, then learn how each tool expresses it.
+# How to use this app
+1. Do today's reviews first. They are timed to catch you just before you forget.
+2. Take the next lesson, then its drill straight away.
+3. Do the lab without looking back at the lesson.
+4. Say honestly when you guessed. A lucky guess does not count as knowledge here.
+5. Save Exam A and Exam B for the end. Their questions never appear in practice, so your first score is a real signal.
+
+@@ F2 | F | JSON, YAML and Jinja2 | 10
+~ Every tool on this exam reads or writes one of these.
+# JSON is strict
+JSON has objects `{}`, arrays `[]`, strings, numbers, `true`, `false` and `null`. Keys and strings need **double quotes**. No comments and no trailing commas.
+```json interface.json
+{
+  "name": "GigabitEthernet2",
+  "enabled": true,
+  "mtu": 1500,
+  "addresses": [
+    { "ip": "10.1.1.1", "prefix": 24 }
+  ]
+}
+```
+To reach the IP in Python after parsing: `data["addresses"][0]["ip"]`. Braces mean use a key, brackets mean use an index.
+# YAML is the same data with indentation
+```yaml interface.yml
+name: GigabitEthernet2
+enabled: true
+mtu: 1500
+addresses:
+  - ip: 10.1.1.1
+    prefix: 24
+```
+- Indent with **spaces only**. A tab is an error.
+- A `-` starts a list item.
+- `#` starts a comment.
+- `|` keeps line breaks in a block. `>` folds them into spaces.
+!trap Quote anything that could be misread. In Ansible, `state: no` becomes the boolean false, and `version: 17.10` becomes the number 17.1. Write `"17.10"`.
+# Jinja2 turns data into config
+Ansible uses Jinja2 for variables and templates. `{{ }}` prints a value, `{% %}` runs logic and `{# #}` is a comment.
+```jinja vlans.j2
+{% for vlan in vlans %}
+vlan {{ vlan.id }}
+ name {{ vlan.name | upper }}
+{% endfor %}
+```
+The `| upper` part is a filter. Filters worth knowing: `default('x')`, `to_json`, `from_json`, `join(',')`, `length`.
+!trap In a playbook, a value that starts with `{{` must be quoted: `name: "{{ hostname }}"`. Without quotes, YAML thinks the brace starts a dictionary.
+
+@@ F3 | F | Just enough Python | 12
+~ You need to read Python fluently and complete missing lines.
+# Data structures and loops
+```python
+devices = [
+    {"name": "edge1", "ip": "10.0.0.1", "up": True},
+    {"name": "edge2", "ip": "10.0.0.2", "up": False},
+]
+for d in devices:
+    if not d["up"]:
+        print(f"{d['name']} is down")
+
+up_ips = [d["ip"] for d in devices if d["up"]]
+```
+- A `list` is ordered and uses an index. A `dict` maps keys to values.
+- `d["mtu"]` raises `KeyError` if the key is missing. `d.get("mtu", 1500)` returns a default instead.
+- The last line is a list comprehension: a filter and a transform in one line.
+# Functions and errors
+```python
+import sys
+
+def percent_used(used, total):
+    if total <= 0:
+        raise ValueError("total must be positive")
+    return round(used / total * 100, 1)
+
+try:
+    print(percent_used(30, 0))
+except ValueError as err:
+    print(f"bad input: {err}", file=sys.stderr)
+finally:
+    print("done")
+```
+Catch the **narrowest** exception you can handle. A bare `except:` hides real bugs, including typos.
+# Files, JSON and secrets
+```python
+import json
+import os
+
+token = os.environ["API_TOKEN"]      # fails loudly if unset
+with open("inventory.json") as f:    # closes the file for you
+    inventory = json.load(f)
+text = json.dumps(inventory, indent=2)
+```
+`load` and `dump` work with files. `loads` and `dumps` work with **s**trings.
+# Isolate your dependencies
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install requests==2.32.3
+pip freeze > requirements.txt
+```
+A virtual environment keeps each project's packages apart. Pinned versions in `requirements.txt` make a pipeline build the same thing every time. Unpinned versions are a classic cause of the broken pipelines in objective 2.2.
+
+@@ F4 | F | HTTP and REST essentials | 10
+~ Objective 1.6 assumes this is second nature.
+# A request has four parts
+```http
+PATCH /restconf/data/ietf-interfaces:interfaces/interface=Loopback0 HTTP/1.1
+Host: 10.0.0.1
+Authorization: Basic YWRtaW46Q2lzY28xMjM=
+Content-Type: application/yang-data+json
+Accept: application/yang-data+json
+```
+Method, URL, headers and (often) a body. `Content-Type` describes what you **send**. `Accept` describes what you want **back**.
+# Methods
+| Method | Use | Idempotent |
+| GET | Read | Yes |
+| POST | Create, or run an action | No |
+| PUT | Create or replace the whole resource | Yes |
+| PATCH | Merge a partial change | Not guaranteed |
+| DELETE | Remove | Yes |
+**Idempotent** means doing it twice leaves the same end state as doing it once. That is why it is safe to retry a PUT after a timeout, but risky to retry a POST.
+# Status codes to know cold
+| Code | Meaning | What to do |
+| 200 / 201 / 204 | OK / created / OK with no body | Carry on |
+| 202 | Accepted, still running | Poll the task |
+| 400 | Your payload is malformed | Fix it, do not retry |
+| 401 | Not authenticated | Log in again |
+| 403 | Authenticated but not allowed | Fix permissions |
+| 404 | No such resource | Check the path |
+| 409 | Conflict, often already exists | Read, then decide |
+| 429 | Too many requests | Wait, then retry |
+| 500 / 502 / 503 / 504 | Server-side trouble | Retry with backoff |
+!trap 401 and 403 are not the same. A new token can fix a 401. It never fixes a 403.
+# Requests in Python
+```python
+import requests
+
+resp = requests.get(
+    "https://api.meraki.com/api/v1/organizations",
+    headers={"Authorization": "Bearer REDACTED"},
+    timeout=10,
+)
+resp.raise_for_status()
+orgs = resp.json()
+```
+`raise_for_status()` turns any 4xx or 5xx into an exception. `requests` has **no default timeout**, so always pass one or a hung server can hang your script forever.
+
+@@ F5 | F | YANG, NETCONF, RESTCONF and gNMI | 10
+~ One data model, several ways to carry it.
+# The model and the transport are separate
+**YANG** describes the shape of configuration and state data: names, types and structure. It does not move any data. A **protocol** moves the data, using an **encoding**.
+| Protocol | Runs over | Encoding | Default port |
+| NETCONF | SSH | XML | 830 |
+| RESTCONF | HTTPS | JSON or XML | 443 |
+| gNMI | gRPC over HTTP/2 | JSON or Protobuf | Varies by platform |
+# YANG building blocks
+```yang example.yang
+container interfaces {
+  list interface {
+    key "name";
+    leaf name { type string; }
+    leaf enabled { type boolean; default "true"; }
+    leaf-list tag { type string; }
+  }
+}
+```
+- **container** groups things and appears once.
+- **list** has many entries, each found by its **key**.
+- **leaf** holds one value.
+- **leaf-list** holds many simple values.
+- **augment** adds nodes to another module. **deviation** records where a platform differs.
+In JSON, a container becomes an object, a list becomes an array of objects and a leaf becomes a key with a value.
+# Three families of models
+- **Native** models such as `Cisco-IOS-XE-native` cover almost everything on one platform.
+- **IETF** models such as `ietf-interfaces` are standards.
+- **OpenConfig** models such as `openconfig-interfaces` are written by network operators to work across vendors.
+!tip Choose native for full feature coverage. Choose OpenConfig or IETF when the same code must work on several vendors.
+# Turn it on in IOS XE
+```ios
+netconf-yang
+restconf
+ip http secure-server
+ip http authentication local
+username admin privilege 15 secret MySecret
+```
+NETCONF needs `netconf-yang`. RESTCONF needs `restconf` **and** the HTTPS server. Both need a privilege 15 user. Check with `show platform software yang-management process`.
+# Datastores
+NETCONF works on datastores: **running** (live), **startup** (boot) and, if you enable it, **candidate** (a draft you `commit`). With candidate you edit, `validate`, then `commit`, and all the changes apply together or not at all.
+
+@@ F6 | F | Linux, containers and TLS basics | 8
+~ The glue under every pipeline.
+# Shell habits that show up in questions
+```bash
+export API_TOKEN=abc123      # visible to child processes
+echo $?                      # exit code of the last command, 0 is success
+grep -i error app.log | tail -20
+chmod 600 id_ed25519         # only the owner can read a private key
+```
+A pipeline job passes or fails on its **exit code**. Zero passes and anything else fails. Remember that when you meet GitLab CI.
+# Images and containers
+An **image** is a read-only template. A **container** is a running copy of it.
+```dockerfile Dockerfile
+FROM python:3.12-slim
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY . .
+CMD ["python", "main.py"]
+```
+Copy `requirements.txt` before the rest. Docker caches each layer, so your packages are only reinstalled when that file changes.
+- `docker build -t netauto:1.0 .` builds the image.
+- `docker run --rm -e API_TOKEN netauto:1.0` runs it and passes in a variable.
+- `docker logs <name>` shows its output.
+!trap A container's own disk disappears when the container is removed. Data that must survive belongs in a **volume**.
+# TLS in one minute
+A server proves its identity with a **certificate** signed by a certificate authority (CA). The client trusts it if the CA is in its trust store, the name matches and the dates are valid. The **private key** never leaves the server.
+In Python, `verify=False` switches off that whole check. It may appear in lab code, but on the exam it is the wrong answer to a certificate error. The right answer is to trust the CA: `verify="/etc/ssl/corp-ca.pem"`.
+
+@@ F7 | F | The five config jobs you will automate | 9
+~ VLANs, OSPF, assets, interfaces and ACLs in plain CLI first.
+# VLANs and interfaces
+```ios
+vlan 20
+ name USERS
+!
+interface GigabitEthernet1/0/5
+ description User port
+ switchport mode access
+ switchport access vlan 20
+ no shutdown
+```
+An access port carries one VLAN. A trunk carries many and tags them with 802.1Q. A routed port needs `no switchport` before it can take an IP address.
+# OSPF
+```ios
+router ospf 1
+ router-id 1.1.1.1
+ network 10.1.0.0 0.0.255.255 area 0
+ passive-interface default
+ no passive-interface GigabitEthernet1/0/1
+```
+The `network` command uses a **wildcard mask**, the inverse of a subnet mask: 255.255.0.0 becomes 0.0.255.255. Neighbours must agree on area, hello and dead timers, subnet, MTU and authentication. The process ID is local and does **not** need to match.
+# ACLs
+```ios
+ip access-list extended MGMT-IN
+ 10 permit tcp 10.10.0.0 0.0.255.255 any eq 22
+ 20 permit tcp 10.10.0.0 0.0.255.255 any eq 443
+ 30 deny ip any any log
+!
+line vty 0 4
+ access-class MGMT-IN in
+```
+Entries are read top down and the **first match wins**. There is an invisible `deny ip any any` at the end. Sequence numbers let automation insert a line without rewriting the list.
+!trap ACLs use wildcards too. IOS often corrects a subnet mask in an OSPF `network` line, but it takes `10.10.0.0 255.255.0.0` in an ACL literally and matches the wrong hosts.
+!trap Never push an ACL that blocks your own automation host. Permit your management source first, and have a rollback ready.
+# Asset management
+Asset management means knowing what you own: hostname, model, serial number, software version and location. Automation reads it from the device (`show version`, `show inventory`) or a controller, then records it in a source of truth such as NetBox.

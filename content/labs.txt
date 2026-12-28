@@ -1,0 +1,676 @@
+@@ L1 | 1.6 | Harvest every device | 8
+A controller returns devices in pages and limits your rate. Complete the client so that it gets everything and stays polite.
+```python client.py
+import time
+import requests
+
+def get_all(session, url):
+    items = []
+    while url:
+        resp = session.get(url, {{timeout~~verify~~stream}}=10)
+        if resp.status_code == {{429~~401~~409}}:
+            time.sleep(int(resp.headers["{{Retry-After~~Rate-Limit~~X-Auth-Token}}"]))
+            {{continue~~break~~return items}}
+        resp.{{raise_for_status~~json~~close}}()
+        items.{{extend~~append~~insert}}(resp.json())
+        url = resp.links.get("{{next~~last~~self}}", {}).get("url")
+    return items
+```
+> `continue` repeats the same URL after the wait. `break` would stop and lose the rest. `append` would give a list of pages and not a list of devices.
+@@ L2 | 1.6 | Log in to three controllers | 8
+Each platform has its own way in. Complete all three.
+```python logins.py
+import requests
+
+def catalyst_center(s, base, user, pw):
+    r = s.post(base + "/dna/system/api/v1/auth/token", {{auth~~json~~data}}=(user, pw), timeout=10)
+    r.raise_for_status()
+    s.headers["{{X-Auth-Token~~X-XSRF-TOKEN~~Authorization}}"] = r.json()["Token"]
+
+def aci(s, base, user, pw):
+    body = {"{{aaaUser~~aaaLogin~~fvTenant}}": {"attributes": {"name": user, "pwd": pw}}}
+    s.post(base + "/api/{{aaaLogin~~aaaRefresh~~class/aaaUser}}.json", json=body, timeout=10).raise_for_status()
+
+def sdwan(s, base, user, pw):
+    r = s.post(base + "/j_security_check",
+               {{data~~json~~params}}={"j_username": user, "j_password": pw}, timeout=10)
+    if {{r.text~~r.ok~~r.status_code == 200}}:
+        raise PermissionError("login failed")
+    s.headers["{{X-XSRF-TOKEN~~X-Auth-Token~~JSESSIONID}}"] = s.get(
+        base + "/dataservice/client/token", timeout=10).text
+```
+> Catalyst Center uses Basic auth, ACI wants JSON, and SD-WAN wants a form. A failed SD-WAN login still returns 200, so any text in the body means failure.
+@@ L3 | 1.4 | NETCONF change with a safety net | 8
+Use the candidate datastore so that the change applies completely or not at all.
+```python push.py
+import os
+from ncclient import manager
+
+def push(host, config):
+    with manager.connect(host=host, port={{830~~443~~22}}, username="auto",
+                         password=os.environ["NET_PASS"], hostkey_verify={{True~~False~~None}}) as m:
+        with m.locked("{{candidate~~startup~~operational}}"):
+            try:
+                m.{{edit_config~~get_config~~copy_config}}(target="candidate", config=config)
+                m.{{validate~~lock~~get}}(source="candidate")
+                m.{{commit~~close_session~~kill_session}}()
+            except Exception:
+                m.{{discard_changes~~commit~~delete_config}}()
+                raise
+```
+> Lock, edit, validate, commit. If any step fails, discard the draft so that the next user does not commit it by accident.
+@@ L4 | 2.7 | Turn a YANG tree into JSON | 7
+Build the body for VLAN 30, named VOICE and shut down. In the model, `vlan` belongs to `Cisco-IOS-XE-native` and `vlan-list` to `Cisco-IOS-XE-vlan`.
+```text model
++--rw vlan
+   +--rw ios-vlan:vlan-list* [id]
+      +--rw ios-vlan:id          uint16
+      +--rw ios-vlan:name?       string
+      +--rw ios-vlan:shutdown?   empty
+```
+```json vlan.json
+{
+  "{{Cisco-IOS-XE-native:vlan~~ios:vlan~~vlan}}": {
+    "{{Cisco-IOS-XE-vlan:vlan-list~~ios-vlan:vlan-list~~vlan-list}}": {{[~~{~~(}}
+      {
+        "id": {{30~~"30"~~[30]}},
+        "name": "VOICE",
+        "shutdown": {{[null]~~true~~""}}
+      }
+    ]
+  }
+}
+```
+> Full module names, an array for the list, a number for `uint16` and `[null]` for `empty`.
+@@ L5 | 1.3 | RESTCONF: change an interface | 9
+Add an address to Loopback10 without losing anything, then read only its state.
+```python restconf.py
+import os
+import requests
+
+s = requests.Session()
+s.auth = ("auto", os.environ["NET_PASS"])
+s.verify = "/etc/ssl/corp-ca.pem"
+s.headers.update({
+    "Accept": "application/{{yang-data+json~~json~~restconf+json}}",
+    "{{Content-Type~~Authorization~~Cache-Control}}": "application/yang-data+json",
+})
+base = "https://10.0.0.1/restconf/{{data~~config~~operations}}"
+path = "/ietf-interfaces:interfaces/interface{{=~~/~~:}}Loopback10"
+
+body = {"ietf-interfaces:interface": {
+    "name": "Loopback10",
+    "type": "{{iana-if-type:softwareLoopback~~softwareLoopback~~ietf-interfaces:loopback}}",
+    "{{ietf-ip:ipv4~~ipv4~~ietf-interfaces:ipv4}}": {
+        "address": [{"ip": "10.10.10.10", "netmask": "255.255.255.255"}]
+    },
+}}
+s.{{patch~~put~~post}}(base + path, json=body, timeout=10).raise_for_status()
+state = s.get(base + path, params={"content": "{{nonconfig~~config~~state}}"}, timeout=10)
+```
+> PATCH merges into what is there. PUT would have replaced the interface. `content=nonconfig` returns only operational data.
+@@ L6 | 1.1 | Ansible access layer playbook | 9
+Complete the inventory and the playbook. VLANs that are already on the switch must survive.
+```yaml inventory.yml
+all:
+  children:
+    access:
+      hosts:
+        sw1: { ansible_host: 10.0.0.11 }
+      vars:
+        ansible_connection: {{ansible.netcommon.network_cli~~ansible.builtin.ssh~~ansible.builtin.local}}
+        ansible_network_os: {{cisco.ios.ios~~cisco.nxos.nxos~~linux}}
+```
+```yaml site.yml
+- name: Access layer
+  hosts: {{access~~sw2~~localhost}}
+  gather_facts: false
+  tasks:
+    - name: Add user VLAN
+      cisco.ios.{{ios_vlans~~ios_vlan_db~~ios_l2_interfaces}}:
+        config:
+          - vlan_id: 20
+            name: USERS
+        state: {{merged~~overridden~~deleted}}
+      register: vlans
+      notify: {{Save config~~Add user VLAN~~vlans}}
+
+    - name: Show what changed
+      ansible.builtin.debug:
+        var: vlans.commands
+      {{when~~loop~~notify}}: vlans.changed
+  handlers:
+    - name: Save config
+      cisco.ios.ios_config:
+        save_when: modified
+```
+> `merged` protects existing VLANs. `notify` must match the handler's name exactly. The handler runs only if the task changed something.
+@@ L7 | 1.2 | Terraform VLANs and gateway | 9
+Create several VLANs from a map, plus a gateway that depends on one of them.
+```hcl main.tf
+terraform {
+  {{required_providers~~providers~~backend}} {
+    iosxe = {
+      source = "{{CiscoDevNet/iosxe~~cisco/ios~~hashicorp/iosxe}}"
+    }
+  }
+}
+
+variable "vlans" {
+  type    = map(string)
+  default = { "20" = "USERS", "30" = "VOICE" }
+}
+
+resource "iosxe_vlan" "this" {
+  {{for_each~~count~~loop}} = var.vlans
+  vlan_id  = each.{{key~~value~~index}}
+  name     = each.{{value~~key~~name}}
+}
+
+resource "iosxe_interface_vlan" "gw" {
+  name              = {{iosxe_vlan.this["20"].vlan_id~~"iosxe_vlan.this.20"~~var.vlans["20"]}}
+  ipv4_address      = "10.1.20.1"
+  ipv4_address_mask = "{{255.255.255.0~~0.0.0.255~~/24}}"
+}
+```
+> Referring to the VLAN resource creates the dependency, so the VLAN comes first. Interfaces use a subnet mask. OSPF and ACLs use a wildcard.
+@@ L8 | 2.3 | Four-stage GitLab pipeline | 10
+Build the pipeline from objective 2.3. Production needs a click, and test results must survive a failed run.
+```yaml .gitlab-ci.yml
+stages: [build, {{prevalidation~~rollback~~deploy}}, deploy, postvalidation]
+
+build:
+  stage: build
+  image: docker:27
+  services: [{{docker:27-dind~~postgres:16~~python:3.12}}]
+  script:
+    - docker build -t "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA" .
+
+dry_run:
+  stage: prevalidation
+  script:
+    - ansible-playbook -i cml.yml site.yml {{--check --diff~~--force~~--ask-pass}}
+    - pyats learn ospf --testbed-file tb.yml --output before
+  {{artifacts~~cache~~variables}}:
+    paths: [before/]
+
+deploy:
+  stage: deploy
+  script: ansible-playbook -i prod.yml site.yml
+  {{rules~~needs~~include}}:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      when: {{manual~~always~~on_failure}}
+
+verify:
+  stage: postvalidation
+  script:
+    - pyats learn ospf --testbed-file tb.yml --output after
+    - pyats {{diff~~parse~~validate}} before after --output diffs
+  artifacts:
+    when: {{always~~on_success~~manual}}
+    paths: [diffs/]
+```
+> The snapshot moves between stages as an artifact, never as a cache. `when: always` keeps the evidence if the job fails. `pyats diff` alone does not fail the job when it finds differences, so a real gate also needs a test, as in the pyATS lab.
+@@ L9 | 2.5 | Read and repair a Compose file | 7
+NetBox needs a database that keeps its data. The database publishes no port, and its network has no route to the outside. Some NetBox settings are left out to keep the file short.
+```yaml compose.yml
+services:
+  netbox:
+    image: netboxcommunity/netbox:v4.1
+    ports: ["{{8000:8080~~8080:8000~~8080}}"]
+    environment:
+      DB_HOST: {{postgres~~localhost~~127.0.0.1}}
+    depends_on:
+      postgres:
+        condition: {{service_healthy~~service_started~~service_running}}
+    networks: [front, back]
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: ${DB_PASS}
+    {{volumes~~links~~configs}}:
+      - {{pgdata~~./tmp~~postgres}}:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+    networks: [{{back~~front~~host}}]
+networks:
+  front:
+  back:
+    {{internal~~external~~attachable}}: true
+volumes:
+  pgdata:
+```
+> NetBox listens on 8080 inside its container, and you browse to 8000. The service name is the hostname. A named volume survives `docker compose down`.
+@@ L10 | 2.4 | A CML lab from Python | 7
+Create a two-router lab, run tests on it and always clean up.
+```python lab.py
+import os
+from virl2_client import {{ClientLibrary~~LabManager~~Testbed}}
+
+client = ClientLibrary("https://cml.example.com", os.environ["CML_USER"], os.environ["CML_PASS"])
+lab = client.{{create_lab~~start_lab~~get_lab}}("change-test")
+try:
+    r1 = lab.{{create_node~~add_device~~create_link}}("r1", "iosv", 0, 0)
+    r2 = lab.create_node("r2", "iosv", 200, 0)
+    r1.{{configuration~~running~~startup}} = "hostname r1"
+    lab.{{connect_two_nodes~~merge_nodes~~link_all}}(r1, r2)
+    lab.start()
+    run_tests(lab)
+{{finally~~except~~else}}:
+    lab.stop()
+    lab.{{wipe~~sync~~clear}}()
+    lab.remove()
+```
+> `finally` runs whether the tests pass or fail, so no lab is left running. The order is stop, wipe, remove.
+@@ L11 | 2.6 | Intent from NetBox | 6
+Render interface configuration from the source of truth.
+```yaml netbox.yml
+plugin: netbox.netbox.{{nb_inventory~~nb_lookup~~netbox_device}}
+api_endpoint: https://netbox.example.com
+validate_certs: {{true~~false~~optional}}
+group_by: [{{device_roles~~passwords~~counters}}]
+```
+```python drift.py
+def drift(intended, actual):
+    """Both are {interface: vlan}. Return what must change on the device."""
+    return {
+        intf: vlan
+        for intf, vlan in {{intended~~actual~~sorted(actual)}}.items()
+        if {{actual~~intended~~vlan}}.get(intf) {{!=~~==~~in}} vlan
+    }
+```
+> You loop over the intent and compare with reality. The result is what must be pushed to the device, never the other way round.
+@@ L12 | 3.1 | Dial-out telemetry | 6
+Send the five-second CPU load every 30 seconds from IOS XE to a collector at 10.10.5.20, port 57500.
+```ios
+{{netconf-yang~~snmp-server~~ip sla enable}}
+telemetry ietf subscription 101
+ encoding {{encode-kvgpb~~encode-json~~encode-csv}}
+ filter {{xpath~~oid~~regex}} /process-cpu-ios-xe-oper:cpu-usage/cpu-utilization/five-seconds
+ stream {{yang-push~~syslog~~netflow}}
+ update-policy periodic {{3000~~30~~30000}}
+ receiver ip address 10.10.5.20 57500 protocol {{grpc-tcp~~snmp~~https}}
+```
+> The period is in centiseconds: 30 seconds is 3000. The device opens the connection, so this is dial-out.
+@@ L13 | 3.2 | Log to syslog and a chat space | 7
+Everything from INFO goes to syslog. Only errors go to the webhook. A dead webhook must not stop a change.
+```python log_setup.py
+import logging
+import logging.handlers
+import os
+import requests
+
+class WebhookHandler(logging.{{Handler~~Logger~~Filter}}):
+    def {{emit~~send~~log}}(self, record):
+        try:
+            requests.post(os.environ["HOOK_URL"], json={"text": self.format(record)}, {{timeout~~retry~~wait}}=5)
+        except requests.RequestException:
+            self.handleError(record)
+
+log = logging.getLogger("netauto")
+log.setLevel(logging.{{INFO~~ERROR~~CRITICAL}})
+
+syslog = logging.handlers.{{SysLogHandler~~SMTPHandler~~QueueHandler}}(address=("10.10.5.30", {{514~~830~~443}}))
+log.addHandler(syslog)
+
+hook = WebhookHandler()
+hook.setLevel(logging.{{ERROR~~INFO~~DEBUG}})
+log.addHandler(hook)
+```
+> The logger must let INFO through first. Then each handler decides. If the logger were set to ERROR, syslog would never see INFO.
+@@ L14 | 3.4 | pyATS validation | 8
+Complete the testbed and the test. The job must fail if any OSPF neighbour is not FULL.
+```yaml testbed.yml
+testbed:
+  credentials:
+    default:
+      username: "%ENV{PYATS_USER}"
+      password: "{{%ENV{PYATS_PASS}~~$PYATS_PASS~~<PYATS_PASS>}}"
+devices:
+  sw1:
+    os: {{iosxe~~linux~~switch}}
+    type: switch
+    connections:
+      cli: { protocol: {{ssh~~restconf~~snmp}}, ip: 10.0.0.11 }
+```
+```python test_ospf.py
+from pyats import {{aetest~~genie~~unittest}}
+
+class Setup(aetest.{{CommonSetup~~Testcase~~CommonCleanup}}):
+    @aetest.subsection
+    def connect(self, testbed):
+        testbed.connect(log_stdout=False)
+
+class Ospf(aetest.Testcase):
+    @aetest.{{test~~setup~~loop}}
+    def full(self, testbed):
+        out = testbed.devices["sw1"].{{parse~~learn~~configure}}("show ip ospf neighbor")
+        for intf in out["interfaces"].values():
+            for nbr, data in intf["neighbors"].items():
+                {{assert~~print~~return}} data["state"].startswith("FULL"), nbr
+```
+> `assert` produces the failure that gives the pipeline its non-zero exit code. `print` would only show it. This loop sees only neighbours that still exist, so a complete test also compares their number with the expected one.
+@@ L15 | 3.5 | A certificate for the switch | 7
+Get a CA-signed certificate onto IOS XE and use it for HTTPS and RESTCONF.
+```ios
+crypto key generate rsa label WEB modulus {{3072~~512~~64}}
+crypto pki {{trustpoint~~profile~~server}} CORP
+ enrollment {{terminal~~selfsigned~~none}}
+ subject-name CN=sw1.example.com
+ {{subject-alt-name~~serial-number~~fqdn-list}} sw1.example.com
+ rsakeypair WEB
+exit
+crypto pki {{authenticate~~import~~export}} CORP
+crypto pki {{enroll~~revoke~~trust}} CORP
+crypto pki {{import~~authenticate~~enroll}} CORP certificate
+ip http secure-trustpoint CORP
+```
+> Trust the CA (authenticate), make the request (enroll), install the answer (import). Then bind it to the HTTPS server.
+@@ L16 | 3.6 | Harden an unsafe script | 8
+Close each hole.
+```python safe.py
+import hmac
+import ipaddress
+import os
+import re
+import subprocess
+import yaml
+
+TOKEN = {{os.environ["API_TOKEN"]~~"abc123"~~open("token.txt").read()}}
+
+def ping(host):
+    host = str({{ipaddress.ip_address~~str.strip~~eval}}(host))
+    return subprocess.run({{["ping", "-c", "1", host]~~f"ping -c 1 {host}"~~"ping " + host}}, check=False)
+
+def vlan_name(name):
+    if not re.{{fullmatch~~match~~search}}(r"[A-Za-z0-9_-]{1,32}", name):
+        raise ValueError("bad name")
+    return name
+
+def load(path):
+    with open(path) as f:
+        return yaml.{{safe_load~~unsafe_load~~full_load}}(f)
+
+def signed(got, expected):
+    return hmac.{{compare_digest~~new~~digest}}(got, expected)
+```
+> Secrets from the environment, addresses parsed by a real parser, no shell, the whole string checked, safe YAML and a constant-time compare.
+@@ L17 | 4.3 | A FastMCP server for network facts | 9
+Complete a read-only server that an AI agent can use from another machine.
+```python server.py
+import json
+from {{fastmcp~~openai~~flask}} import FastMCP
+from fastmcp.exceptions import ToolError
+
+mcp = FastMCP("network-info")
+DEVICES = {"sw1": {"site": "london", "vlans": [20, 30]}}
+
+@mcp.{{tool~~resource~~prompt}}
+def get_vlans(device: {{str~~any~~*args}}) -> list[int]:
+    {{"""Return the VLAN IDs on one device. Read only."""~~# returns vlans~~pass}}
+    if device not in DEVICES:
+        raise {{ToolError~~SystemExit~~KeyboardInterrupt}}(f"Unknown device: {device}")
+    return DEVICES[device]["vlans"]
+
+@mcp.{{resource~~tool~~route}}("inventory://devices")
+def inventory() -> str:
+    """All devices as JSON."""
+    return json.dumps(DEVICES)
+
+if __name__ == "__main__":
+    mcp.run(transport="{{http~~stdio~~grpc}}", host="127.0.0.1", port=8000)
+```
+> The model reads the docstring and type hints. A comment is invisible to it. Put TLS and authentication in front before you open this to the network.
+@@ L18 | 4.4 | The agent loop | 9
+Complete the loop so that the model sees every tool result and cannot run forever.
+```python agent.py
+import json
+
+def run_agent(llm, tools, question, max_steps=5):
+    messages = [
+        {"role": "{{system~~tool~~assistant}}", "content": "Use tools for device facts. Never guess."},
+        {"role": "{{user~~system~~tool}}", "content": question},
+    ]
+    for _ in {{range(max_steps)~~iter(int, 1)~~tools}}:
+        reply = llm({{messages~~question~~messages[-1:]}}, tools)
+        messages.{{append~~clear~~pop}}(reply)
+        if not reply.get("tool_calls"):
+            return reply["content"]
+        for call in reply["tool_calls"]:
+            try:
+                result = tools[call["name"]](**json.loads(call["arguments"]))
+            except Exception as err:
+                result = {{{"error": str(err)}~~None~~"ok"}}
+            messages.append({
+                "role": "{{tool~~user~~system}}",
+                "tool_call_id": call["{{id~~name~~arguments}}"],
+                "content": json.dumps(result),
+            })
+    return "Stopped: too many steps."
+```
+> The model is stateless, so send all the messages each time. Returning the error honestly keeps the model from inventing an answer.
+@@ L19 | 1.1 | Ansible for OSPF and an ACL | 8
+Complete the playbook. Nothing that is already configured may disappear.
+```yaml core.yml
+- name: Core routing and management access
+  hosts: core
+  gather_facts: false
+  tasks:
+    - name: OSPF
+      cisco.ios.{{ios_ospfv2~~ios_ospf_interfaces~~ios_bgp_global}}:
+        config:
+          {{processes~~vrfs~~instances}}:
+            - process_id: 1
+              router_id: 1.1.1.1
+              network:
+                - address: 10.1.0.0
+                  wildcard_bits: {{0.0.255.255~~255.255.0.0~~/16}}
+                  area: 0
+        state: merged
+
+    - name: Management ACL
+      cisco.ios.ios_acls:
+        config:
+          - afi: {{ipv4~~ip~~inet}}
+            acls:
+              - name: MGMT-IN
+                acl_type: {{extended~~standard~~reflexive}}
+                aces:
+                  - sequence: 10
+                    {{grant~~action~~rule}}: permit
+                    protocol: tcp
+                    source: { address: 10.10.0.0, wildcard_bits: 0.0.255.255 }
+                    destination: { any: true, port_protocol: { eq: "22" } }
+        state: {{merged~~overridden~~deleted}}
+```
+> Only an extended ACL can match a protocol and a port. `overridden` would delete every other ACL on the device.
+@@ L20 | 1.2 | Terraform for OSPF and an ACL | 8
+Express the same two jobs with the IOS XE provider.
+```hcl core.tf
+resource "{{iosxe_ospf~~iosxe_router~~ios_ospf}}" "core" {
+  process_id = 1
+  router_id  = "1.1.1.1"
+  {{networks~~network~~areas}} = [
+    {
+      ip       = "10.1.0.0"
+      wildcard = "{{0.0.255.255~~255.255.0.0~~/16}}"
+      area     = "0"
+    }
+  ]
+}
+
+resource "iosxe_access_list_extended" "mgmt" {
+  name = "MGMT-IN"
+  entries = [
+    {
+      sequence               = 10
+      ace_rule_action        = "{{permit~~allow~~accept}}"
+      ace_rule_protocol      = "{{tcp~~ip~~ssh}}"
+      source_prefix          = "10.10.0.0"
+      source_prefix_mask     = "0.0.255.255"
+      destination_any        = {{true~~"any"~~"0.0.0.0"}}
+      destination_port_equal = "{{22~~23~~443}}"
+    }
+  ]
+}
+```
+> OSPF and ACLs both use a wildcard, even where the attribute is called a mask. SSH is TCP port 22, so the protocol is `tcp`.
+@@ L21 | 1.3 | RESTCONF for OSPF | 7
+Add a network to OSPF process 1, then save the configuration.
+```json ospf.json
+{
+  "{{Cisco-IOS-XE-ospf:router-ospf~~Cisco-IOS-XE-native:router-ospf~~ios-ospf:router-ospf}}": {
+    "ospf": {
+      "{{process-id~~process~~instance}}": {{[~~{~~(}}
+        {
+          "id": {{1~~"1"~~[1]}},
+          "network": [
+            { "ip": "10.2.0.0", "wildcard": "{{0.0.255.255~~255.255.0.0~~/16}}", "area": 0 }
+          ]
+        }
+      ]
+    }
+  }
+}
+```
+```python send.py
+def add_network(session, root, body):
+    url = root + "/data/Cisco-IOS-XE-native:native/router/Cisco-IOS-XE-ospf:router-ospf"
+    session.{{patch~~put~~post}}(url, json=body, timeout=10).raise_for_status()
+    session.{{post~~get~~put}}(root + "/{{operations~~data~~rpc}}/cisco-ia:save-config", timeout=30).raise_for_status()
+```
+> PATCH keeps the networks that are already there. Saving is an RPC, so it is a POST under `/operations`.
+@@ L22 | 1.4 | Python for OSPF and assets | 9
+Record the asset data, then send only the OSPF lines that are missing.
+```python core.py
+import ipaddress
+
+def ospf_lines(networks):
+    lines = []
+    for prefix, area in networks.items():
+        net = ipaddress.{{ip_network~~ip_address~~ip_interface}}(prefix)
+        wildcard = net.{{hostmask~~netmask~~prefixlen}}
+        lines.append(f"network {net.network_address} {wildcard} area {area}")
+    return lines
+
+def asset(conn):
+    data = conn.{{send_command~~send_config_set~~save_config}}("show version", {{use_genie~~use_json~~parse}}=True)["version"]
+    return {"host": data["hostname"], "model": data["chassis"], "serial": data["{{chassis_sn~~version~~hostname}}"]}
+
+def apply(conn, networks):
+    running = conn.send_command("show running-config | section router ospf")
+    missing = [x for x in ospf_lines(networks) if x {{not in~~in~~==}} running]
+    if {{missing~~running~~networks}}:
+        conn.send_config_set(["router ospf 1", *missing])
+        conn.{{save_config~~commit~~disconnect}}()
+    return missing
+```
+> `hostmask` is the wildcard. Comparing first makes the script idempotent: a second run finds nothing missing and sends nothing.
+@@ D1 | 1.1 | Find the fault: playbook | 4 | debug
+The change request says: "Add VLAN 40. Do not touch anything else." One line will cause an outage. Tap it.
+```yaml site.yml
+- name: Add IoT VLAN
+  hosts: access
+  gather_facts: false
+  tasks:
+    - name: VLAN 40
+      cisco.ios.ios_vlans:
+        config:
+          - vlan_id: 40
+            name: IOT
+        state: overridden @@ `overridden` removes every VLAN that is not listed. The fix is `state: merged`.
+```
+@@ D2 | 1.3 | Find the fault: RESTCONF | 4 | debug
+This should change only the description. It removes the IP address as well. Tap the line that causes it.
+```python describe.py
+url = f"{base}/ietf-interfaces:interfaces/interface=Loopback10"
+body = {"ietf-interfaces:interface": {
+    "name": "Loopback10",
+    "type": "iana-if-type:softwareLoopback",
+    "description": "Router ID",
+}}
+resp = s.put(url, json=body, timeout=10) @@ PUT replaces the whole interface. The fix is `s.patch(...)`.
+resp.raise_for_status()
+```
+@@ D3 | 2.2 | Find the fault: pipeline log | 4 | debug
+The deploy job failed. Tap the error line that tells you what to fix.
+```text job log
+$ pip install -r requirements.txt
+Successfully installed netmiko-3.4.0 requests-2.32.3
+$ python deploy.py
+Loading 12 devices from NetBox
+Traceback (most recent call last):
+  File "deploy.py", line 14, in <module>
+TypeError: send_command() got an unexpected keyword argument 'read_timeout' @@ netmiko is installed but too old: `read_timeout` came with version 4. Pin a newer version in `requirements.txt`.
+Cleaning up project directory and file based variables
+ERROR: Job failed: exit code 1
+```
+@@ D4 | 2.5 | Find the fault: Compose | 4 | debug
+The web app cannot reach its database, although both containers run. Tap the wrong line.
+```yaml compose.yml
+services:
+  web:
+    image: netauto:1.0
+    environment:
+      DB_HOST: localhost @@ Inside a container, `localhost` is that container. The fix is `DB_HOST: db`.
+      DB_PORT: "5432"
+    networks: [back]
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: ${DB_PASS}
+    networks: [back]
+networks:
+  back:
+```
+@@ D5 | 4.2 | Find the fault: AI agent | 4 | debug
+A reviewer rejects this tool. Tap the line with the most dangerous flaw.
+```python tools.py
+@mcp.tool
+def fix_interface(device: str, problem: str) -> str:
+    """Repair an interface."""
+    config = llm("Write IOS commands to fix: " + problem)
+    log.info("device=%s config=%s", device, config)
+    connect(device).send_config_set(config.splitlines()) @@ Model output goes straight to the device, with no validation and no approval. Check it against an allow list and ask a person first.
+    return "done"
+```
+@@ D6 | 4.5 | Find the fault: AI-written ACL | 4 | debug
+You asked an assistant to allow SSH only from 10.10.0.0/16. IOS accepts every line, but one is wrong. Tap it.
+```ios
+ip access-list extended MGMT-IN
+ 10 remark SSH from the management network
+ 20 permit tcp 10.10.0.0 255.255.0.0 any eq 22 @@ An ACL needs a wildcard mask. The fix is `permit tcp 10.10.0.0 0.0.255.255 any eq 22`. As written, almost no management host matches, and everybody is locked out.
+ 30 deny ip any any log
+line vty 0 4
+ access-class MGMT-IN in
+```
+@@ D7 | 3.4 | Find the fault: testbed | 4 | debug
+The security team blocks this merge request. Tap the line they object to.
+```yaml testbed.yml
+testbed:
+  name: campus
+  credentials:
+    default:
+      username: "%ENV{PYATS_USER}"
+      password: C1sco12345 @@ A password in the repository. The fix is `password: "%ENV{PYATS_PASS}"`, and this password must be rotated.
+devices:
+  sw1:
+    os: iosxe
+    type: switch
+    connections:
+      cli: { protocol: ssh, ip: 10.0.0.11 }
+```
+@@ D8 | 1.2 | Find the fault: Terraform plan | 4 | debug
+You asked only for a new description on a gateway. Tap the **attribute change** that would take the gateway down.
+```text terraform plan
+Terraform will perform the following actions:
+
+  # iosxe_interface_vlan.gw must be replaced
+-/+ resource "iosxe_interface_vlan" "gw" {
+      ~ description  = "Users" -> "Users floor 2"
+      ~ name         = 20 -> 21 # forces replacement @@ `name` identifies the VLAN interface, so changing it means destroy and create. The description alone would be an update in place.
+        ipv4_address = "10.1.20.1"
+    }
+
+Plan: 1 to add, 0 to change, 1 to destroy.
+```

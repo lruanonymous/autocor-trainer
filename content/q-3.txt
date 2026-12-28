@@ -1,0 +1,532 @@
+? 3.1-01 1
+What is the main difference between SNMP polling and model-driven telemetry?
++ With telemetry the device pushes the data
+- With telemetry the collector asks more often
+- With telemetry the data has no structure
+- With telemetry the device needs no config
+! A subscription replaces repeated requests. The data follows a YANG model.
+
+? 3.1-02 2
+In a **dial-out** subscription, who opens the connection?
++ The device
+- The collector
+- The controller
+- The administrator
+! The device dials out. In dial-in, the collector opens the session and subscribes.
+
+? 3.1-03 2
+`update-policy periodic 3000` sends data every ___ seconds. Enter the number.
+= 30
+! The value is in centiseconds, so 3000 is 30 seconds.
+
+? 3.1-04 2
+Which data suits an **on-change** subscription best?
++ The state of an OSPF neighbour
+- The number of bytes received
+- The CPU load over five seconds
+- The temperature of the chassis
+! Counters and loads change all the time, so periodic is right for them. A neighbour state changes rarely and matters at once.
+
+? 3.1-05 2
+Match the part to its job.
+YANG => Describes the data
+XPath filter => Selects the data
+gRPC => Carries the data
+Telegraf => Receives the data
+! Add a store such as InfluxDB and a display such as Grafana to complete the chain.
+
+? 3.1-06 3
+A subscription is **Valid**, but the receiver stays in **Connecting**. What do you check?
++ Reachability and port of the collector
+- Spelling of the XPath in the filter
+- Interval in the periodic update policy
+- Stream name in the subscription
+! A valid subscription means that the XPath is fine. The TCP session to the collector is not coming up.
+
+? 3.1-07 2
+Which encoding does IOS XE use for gRPC dial-out?
++ `encode-kvgpb`
+- `encode-json`
+- `encode-yaml`
+- `encode-csv`
+! Key-value Google Protocol Buffers is compact and self-describing. NETCONF dial-in uses XML.
+
+? 3.1-08 1
+Which components make up the open source **TIG** stack?
++ Telegraf, InfluxDB, Grafana
+- Terraform, InfluxDB, Git
+- Telegraf, Icinga, GitLab
+- TFTP, IPFIX, Grafana
+! They are the collector, the time-series database and the dashboard.
+
+? 3.1-50 2
+A router reloads. Which subscriptions start again without help from the collector?
++ Configured dial-out subscriptions
+- Dynamic dial-in subscriptions
+- All of the subscriptions on the router
+- None of the subscriptions on the router
+! Configured subscriptions are in the device's configuration. Dynamic ones end with their session.
+
+? 3.1-51 3
+What is wrong if the operator wanted data every 5 seconds?
+```ios
+telemetry ietf subscription 7
+ encoding encode-kvgpb
+ filter xpath /process-cpu-ios-xe-oper:cpu-usage/cpu-utilization/five-seconds
+ stream yang-push
+ update-policy periodic 5
+```
++ The interval should be 500
+- The interval should be 5000
+- The stream should be `native`
+- The encoding should be JSON
+! The unit is a hundredth of a second, so 5 seconds is 500.
+
+? 3.1-72 2
+Grafana stopped showing new CPU data an hour ago. The subscription is Valid, the receiver is connected, and Telegraf logs show that data arrives. Which part do you check next?
++ The write from Telegraf to InfluxDB
+- The XPath filter on the router
+- The TCP port that the router dials
+- The YANG model that the router uses
+! Follow the chain: device, collector, database, dashboard. The first two are proven, so the next link is the database.
+
+? 3.1-71 2
+A subscription shows state **Invalid**. What is the most likely cause?
++ The XPath filter is wrong
+- The collector is switched off
+- The TCP port is blocked
+- The interval is too long
+! The device could not resolve the path. Network trouble shows up in the receiver's state instead.
+
+? 3.2-01 1
+Which syslog message is the most severe?
++ Severity 1
+- Severity 3
+- Severity 5
+- Severity 7
+! Lower numbers are worse: 0 is emergency and 7 is debug.
+
+? 3.2-02 2
+IOS XE is set to `logging trap warnings`. Which levels are sent?
++ 0 to 4
+- 4 only
+- 4 to 7
+- 0 to 7
+! Warning is 4. The setting includes that level and everything more severe.
+
+? 3.2-03 2
+This program prints nothing. Why?
+```python
+import logging
+logging.getLogger("netauto").info("change started")
+```
++ The default level is WARNING
+- The logger's name is not valid
+- `info` needs a second argument
+- Logs go only to a syslog server
+! Set the level, for example with `logging.basicConfig(level=logging.INFO)`.
+
+? 3.2-04 2
+Which design is best for a busy automation platform?
++ All events to syslog, errors to a chat webhook
+- All events to a chat webhook, none to syslog
+- Errors to a local file on the engineer's laptop
+- Debug output to a chat webhook, errors to email
+! Syslog keeps the complete record. The chat channel stays quiet enough that people read it.
+
+? 3.2-05 2
+Inside an `except` block, which call logs the message **and** the traceback?
++ `log.exception("push failed")`
+- `log.error("push failed")`
+- `log.warning("push failed")`
+- `log.info("push failed")`
+! It logs at ERROR level. `log.error(..., exc_info=True)` does the same.
+
+? 3.2-06 1
+What is the standard TCP port for syslog over TLS?
+= 6514
+! Plain syslog uses port 514, normally over UDP.
+
+? 3.2-07 3
+A webhook handler has no timeout and no error handling. The chat service goes down during a change. What can happen?
++ The change stops because of a logging fault
+- The syslog server receives each event twice
+- The devices reject the rest of the commands
+- The webhook sends the events after a restart
+! Logging must never break the work. Use a short timeout and catch the exception.
+
+? 3.2-50 2
+Your webhook receiver gets a request that claims to come from Webex. What proves it?
++ A valid HMAC signature over the raw body
+- A `User-Agent` header with the name Webex
+- A JSON body with the expected field names
+- A source port that is higher than 1024
+! Anybody can copy a header or a body. Only somebody with the shared secret can make the signature.
+
+? 3.2-70 2
+Which field helps most to follow one change through the logs of ten devices?
++ A correlation or change ID
+- The name of the log file
+- The severity of each event
+- The length of each message
+! Put the same ID in every line that belongs to the change.
+
+? 3.3-01 1
+An API call fails with `Connection refused`. What does this tell you?
++ The host answered, but the port is closed
+- The host is down or the firewall drops traffic
+- The host's name is not known to the DNS server
+- The host's certificate is not signed by a CA
+! A refusal is an answer. A timeout means there was no answer at all.
+
+? 3.3-02 2
+What does this recap say about sw3?
+```text
+sw3 : ok=2 changed=1 unreachable=0 failed=1
+```
++ It was partly changed before the failure
+- It was not reached, so nothing was changed
+- It was already correct before the play ran
+- It was rolled back when the task failed
+! One task made a change and a later one failed. Ansible does not roll back by itself.
+
+? 3.3-03 1
+Which line of a Python traceback do you read first?
++ The last line
+- The first line
+- The longest line
+- The line with `import`
+! The last line names the exception. Then work upwards to the last line in your own code.
+
+? 3.3-04 2
+Match the message to its cause.
+`Connection timed out` => Firewall or routing
+`CERTIFICATE_VERIFY_FAILED` => CA is not trusted
+`401 Unauthorized` => Wrong or expired credentials
+`JSONDecodeError` => The body is not JSON
+! Each message points to a different layer. Start there.
+
+? 3.3-05 3
+NETCONF to a router gives `Connection refused` on port 830. Ping and SSH on port 22 work. What is the cause?
++ `netconf-yang` is not configured
+- The SSH password has expired
+- The YANG payload is not valid XML
+- The default route is missing
+! The host is reachable, so routing is fine. Nothing is listening on 830.
+
+? 3.3-06 2
+sw2 shows `UNREACHABLE` and all others are fine. Where do you look first?
++ The path and SSH access to sw2
+- The syntax of the failed task
+- The version of the collection
+- The order of tasks in the play
+! `UNREACHABLE` means the connection failed, so no task ran there.
+
+? 3.3-07 2
+The log says `KeyError: 'response'` after an API call. What is a likely reason?
++ The API returned an error body instead
+- The body was parsed as text and not as JSON
+- The request was sent without a timeout
+- The reply holds an empty list of items
+! Check the status before you use the body. Error replies have a different shape.
+
+? 3.3-50 3
+What is the cause here?
+```text
+requests.exceptions.SSLError: HTTPSConnectionPool(host='10.0.0.5')
+certificate verify failed: IP address mismatch,
+certificate is not valid for '10.0.0.5'
+```
++ The certificate has no entry for that IP address
+- The certificate passed its expiry date last night
+- The certificate was signed by an unknown authority
+- The certificate was sent without its private key
+! Connect with the hostname that is in the SAN, or issue a certificate that includes the IP address.
+
+? 3.3-51 2
+Automation logs and switch logs differ by seven minutes, so events cannot be matched. What is the fix?
++ Use NTP on all systems
+- Use a higher log level
+- Use a second log server
+- Use shorter log lines
+! Correct time on every system is the basis of any correlation.
+
+? 3.3-70 3
+A job log shows this. What happened?
+```text
+PATCH /restconf/data/... -> 401
+POST  /auth/token        -> 200
+PATCH /restconf/data/... -> 403
+```
++ The new login works, but the account lacks rights
+- The new token expired before the second attempt
+- The payload was changed between the attempts
+- The device was busy, so it limited the requests
+! 401 became 403. Authentication is solved and authorisation is not.
+
+? 3.3-71 2
+Which message on IOS XE tells you who last changed the configuration?
++ `%SYS-5-CONFIG_I`
+- `%LINK-3-UPDOWN`
+- `%OSPF-5-ADJCHG`
+- `%LINEPROTO-5-UPDOWN`
+! It names the user and the source, such as `Configured from console by admin on vty0 (10.1.1.1)`.
+
+? 3.4-01 1
+Which command takes a structured snapshot of the OSPF feature?
++ `pyats learn ospf --testbed-file tb.yml --output before`
+- `pyats parse ospf --testbed-file tb.yml --output before`
+- `pyats diff ospf --testbed-file tb.yml --output before`
+- `pyats run ospf --testbed-file tb.yml --output before`
+! `learn` works on a feature. `parse` takes a real show command. `diff` compares two snapshots.
+
+? 3.4-02 2
+Put the validation workflow in order.
+# pyats learn into the before directory
+# Deploy the change
+# pyats learn into the after directory
+# pyats diff before after
+! If there is no "before" snapshot, there is nothing to compare with.
+
+? 3.4-03 2
+What does a minus sign in this diff mean?
+```text
+-   neighbors:
+-    2.2.2.2:
+```
++ It was there before the change and is now gone
+- It was added by the change and is new
+- It was skipped because it is on the exclude list
+- It could not be parsed on the device
+! A lost neighbour after a change is a reason to roll back.
+
+? 3.4-04 1
+Complete the command that compares two snapshots.
+```bash
+pyats ___ before after --output results
+```
+= diff
+! For learned features it already ignores many counters and timers. Add more with `--exclude`. A difference does **not** make the command fail, so a pipeline gate needs a test.
+
+? 3.4-05 2
+How should a testbed file refer to a password?
++ `"%ENV{PYATS_PASS}"`
+- `"$(PYATS_PASS)"`
+- `"{{ PYATS_PASS }}"`
+- `"C1sco12345"`
+! `%ENV{}` is pyATS's own syntax for an environment variable. Double braces are Jinja2.
+
+? 3.4-06 2
+Which section of an aetest script connects to the devices?
++ `CommonSetup`
+- `CommonCleanup`
+- `Testcase`
+- `Testbed`
+! It runs once, before all testcases. The testbed is the file that lists devices, not a section.
+
+? 3.4-07 2
+Which command returns parsed data for one show command?
++ `pyats parse "show ip route" --testbed-file tb.yml`
+- `pyats learn "show ip route" --testbed-file tb.yml`
+- `pyats validate "show ip route" --testbed-file tb.yml`
+- `pyats create "show ip route" --testbed-file tb.yml`
+! `parse` takes a command, `learn` takes a feature name.
+
+? 3.4-50 3
+pyATS cannot connect. SSH by hand works and shows the prompt `LON-SW1#`. The testbed has the device as `sw1`. What is wrong?
++ The name does not match the device's hostname
+- The testbed must be written in JSON, not in YAML
+- The device must have RESTCONF switched on first
+- The user must not have a privilege level of 15
+! pyATS expects the hostname in the prompt. Rename the device or use `--learn-hostname`.
+
+? 3.4-51 2
+Which command checks a testbed file for errors before a run?
++ `pyats validate testbed tb.yml`
+- `pyats create testbed tb.yml`
+- `pyats run job tb.yml`
+- `pyats parse testbed tb.yml`
+! Add `--connect` to test the connections as well.
+
+? 3.4-70 2
+A pipeline must fail when an OSPF neighbour is not FULL. What do you run after deploy?
++ `pyats run job` with a test that checks each neighbour
+- `pyats learn ospf`, with its output in a directory
+- `pyats create testbed`, with the new neighbours
+- `pyats parse "show ip ospf"`, with its output on screen
+! Only a test with a pass or fail result gives the pipeline an exit code. `learn` and `parse` only collect data.
+
+? 3.4-71 3
+A diff after a harmless change shows hundreds of lines about packet counts. What is the best response?
++ Exclude those keys and compare again
+- Roll back, as the network has changed
+- Accept the change without more checks
+- Take the `before` snapshot once again
+! Counters always change. `--exclude` removes the noise so that real differences stand out.
+
+? 3.5-01 1
+What do you send to the certificate authority?
++ The certificate signing request
+- The private key of the server
+- The root certificate of the CA
+- The password of the key store
+! The CSR holds the public key and the names. The private key never leaves the server.
+
+? 3.5-02 2
+Put the steps for a CA-signed certificate in order.
+# Generate a key pair
+# Create a CSR
+# Send the CSR to the CA
+# The CA validates and signs
+# Install the certificate and chain
+# Verify and plan the renewal
+! This is a natural ordering question for objective 3.5.
+
+? 3.5-03 2
+Match the IOS XE command to what it does.
+`crypto pki authenticate` => Installs the CA certificate
+`crypto pki enroll` => Creates the request
+`crypto pki import` => Installs the signed certificate
+`ip http secure-trustpoint` => Uses it for HTTPS
+! Authenticate comes first, because the device must trust the CA before it can check your certificate.
+
+? 3.5-04 2
+A certificate has CN=nso.example.com and no SAN. Modern clients reject it. Why?
++ They check the name against the SAN
+- They need the CN in upper case letters
+- They accept only self-signed certificates
+- They need an IP address in the CN
+! Add the name as `subjectAltName=DNS:nso.example.com` in the CSR.
+
+? 3.5-05 3
+Browsers trust a new server, but Python fails with `unable to get local issuer certificate`. What is the likely cause?
++ The server does not send the intermediate certificate
+- The server's certificate passed its expiry date
+- The server uses a key that is longer than 2048 bits
+- The server's hostname is missing from public DNS
+! Browsers can often find a missing intermediate by themselves. Most scripts cannot, so install the full chain.
+
+? 3.5-06 2
+Which protocol lets a server get and renew certificates automatically, as Let's Encrypt does?
++ ACME
+- OCSP
+- SNMP
+- LDAP
+! ACME proves control of the name with a challenge. OCSP checks if a certificate was revoked.
+
+? 3.5-07 2
+Which OpenSSL command creates a CSR from an existing key?
++ `openssl req -new -key srv.key -out srv.csr`
+- `openssl x509 -new -key srv.key -out srv.csr`
+- `openssl genrsa -key srv.key -out srv.csr 3072`
+- `openssl verify -key srv.key -out srv.csr`
+! `req` handles requests, `x509` handles certificates and `genrsa` creates keys.
+
+? 3.5-50 2
+A web server does not start: "key values mismatch". What happened?
++ The certificate belongs to a different private key
+- The certificate and the key use different file names
+- The certificate was issued by a different authority
+- The certificate has fewer names than the key allows
+! This often happens when somebody makes a new key after the CSR was sent. Create a new CSR from the current key.
+
+? 3.5-70 2
+What does a CA check before it signs a public server certificate?
++ That the requester controls the domain name
+- That the server runs the latest software
+- That the private key is stored at the CA
+- That the server is reachable over SSH from the CA
+! Common proofs are an HTTP file or a DNS record. The CA never needs the private key.
+
+? 3.6-01 1
+A password was pushed to a shared Git repository. What do you do **first**?
++ Change the password
+- Delete the line and push
+- Rewrite the Git history
+- Make the repository private
+! Assume it has been copied. Only rotation makes it useless. Clean the history afterwards.
+
+? 3.6-02 2
+Which code is safe if `host` comes from a user?
++ `subprocess.run(["ping", "-c", "1", host])`
+- `subprocess.run(f"ping -c 1 {host}", shell=True)`
+- `os.system("ping -c 1 " + host)`
+- `eval(f"ping('{host}')")`
+! A list with no shell cannot start a second command. You should still validate `host` with `ipaddress`.
+
+? 3.6-03 2
+Which function should load YAML from an untrusted file?
++ `yaml.safe_load(f)`
+- `yaml.unsafe_load(f)`
+- `pickle.load(f)`
+- `exec(f.read())`
+! The other three can run code that is hidden in the file.
+
+? 3.6-04 3
+This check is meant to allow only simple VLAN names. What is the flaw?
+```python
+if re.match(r"[A-Z0-9_]+", name):
+    send(f"name {name}")
+```
++ It checks only the start of the string
+- It does not allow any lower case letters
+- It accepts an empty string as a name
+- It fails for names with an underscore
+! `USERS\nno router ospf 1` begins with valid characters and passes. Use `re.fullmatch`.
+
+? 3.6-05 2
+Which account should a script use to read interface statistics?
++ A service account with read-only rights
+- The administrator's own personal account
+- A shared account with privilege level 15
+- The account that was used for installation
+! Least privilege limits the damage if the script or its secret is stolen.
+
+? 3.6-06 2
+Which are good places for an API token in production? (Choose two.)
++ A secrets manager such as HashiCorp Vault
++ A file encrypted with Ansible Vault
+- A comment in the script that uses it
+- A constant in a private Git repository
+- A log file with restricted access
+! Private repositories are copied to many laptops. They are not a secret store.
+
+? 3.6-07 2
+A script fails with `CERTIFICATE_VERIFY_FAILED`. What is the correct fix?
++ Point `verify` at the company's CA certificate
+- Set `verify=False`, but only for the internal network
+- Change the URL from `https` to `http`
+- Ignore the warning with `urllib3` settings
+! The other three remove the protection against an impostor.
+
+? 3.6-50 2
+A web form takes a VLAN ID as text. Which check is best?
++ Convert to an integer and test 1 to 4094
+- Check that the text has at most 4 characters
+- Check that the text is not an empty string
+- Remove all semicolons from the text
+! An allow list says exactly what is valid. Removing "bad" characters always misses some.
+
+? 3.6-51 3
+What should an API of your own return to the client when a device push fails?
++ A general message and an ID, with details in the log
+- The full traceback, so that the client can fix the fault
+- The device's running configuration, to help with support
+- A 200 status with an empty body, to hide the fault
+! A traceback or configuration leaks internals. The ID lets support find the details.
+
+? 3.6-70 2
+Which tool in a pipeline finds secrets that were committed by mistake?
++ Gitleaks
+- ansible-lint
+- Prettier
+- Telegraf
+! Run it before the merge. If it finds something that is already pushed, rotate the secret.
+
+? 3.6-71 2
+A webhook receiver compares a signature with `==`. What is the better way?
++ `hmac.compare_digest(a, b)`
+- `a.strip().lower() == b.strip().lower()`
+- `a in b`
+- `len(a) == len(b)`
+! It takes the same time whether or not the first characters match, so an attacker cannot learn from the timing.

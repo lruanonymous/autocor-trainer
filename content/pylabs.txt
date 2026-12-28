@@ -1,0 +1,681 @@
+@@ P9 | F | One interface, one line | easy | 1
+A **variable** is a name for a value. An **f-string** puts variables into text, like a template with blanks:
+```python example
+vlan = 20
+line = f"switchport access vlan {vlan}"
+# line is now: switchport access vlan 20
+```
+A **function** takes values in, and `return` hands one back. Return the line `ip address 10.1.1.1 255.255.255.0` for the given address and mask.
+--- starter
+def ip_line(address, mask):
+    # replace the text below with an f-string
+    return "ip address"
+--- solution
+def ip_line(address, mask):
+    return f"ip address {address} {mask}"
+--- tests
+builds the line :: ip_line("10.1.1.1", "255.255.255.0") == "ip address 10.1.1.1 255.255.255.0"
+works for any address :: ip_line("192.0.2.5", "255.255.255.252") == "ip address 192.0.2.5 255.255.255.252"
+@@ P10 | F | A list of VLANs | easy | 1
+A **list** holds many values in order. A `for` loop handles them one by one. The lines that belong to the loop are **indented** by four spaces, much like the commands under an interface.
+```python example
+lines = []
+for port in ["Gi1", "Gi2"]:
+    lines.append(f"interface {port}")
+# lines is now: ["interface Gi1", "interface Gi2"]
+```
+Return one `vlan <id>` line for each VLAN.
+--- starter
+def vlan_lines(vlans):
+    # vlans looks like [10, 20, 30]
+    lines = []
+
+    return lines
+--- solution
+def vlan_lines(vlans):
+    lines = []
+    for vid in vlans:
+        lines.append(f"vlan {vid}")
+    return lines
+--- tests
+three VLANs :: vlan_lines([10, 20, 30]) == ["vlan 10", "vlan 20", "vlan 30"]
+one VLAN :: vlan_lines([99]) == ["vlan 99"]
+no VLANs :: vlan_lines([]) == []
+@@ P11 | F | Look it up in a dictionary | easy | 1
+A **dictionary** maps keys to values, like an ARP table maps an address to a MAC. `d[key]` fails when the key is missing. `d.get(key, other)` gives `other` instead.
+```python example
+names = {20: "USERS", 30: "VOICE"}
+names[20]                 # "USERS"
+names.get(99, "UNKNOWN")  # "UNKNOWN"
+```
+Return the next hop for a prefix. Return `"0.0.0.0"` if the route is not in the table.
+--- starter
+def next_hop(routes, prefix):
+    # routes looks like {"10.1.0.0/16": "192.0.2.1"}
+    return ""
+--- solution
+def next_hop(routes, prefix):
+    return routes.get(prefix, "0.0.0.0")
+--- tests
+finds a route :: next_hop({"10.1.0.0/16": "192.0.2.1"}, "10.1.0.0/16") == "192.0.2.1"
+a missing route :: next_hop({"10.1.0.0/16": "192.0.2.1"}, "10.9.0.0/16") == "0.0.0.0"
+an empty table :: next_hop({}, "10.1.0.0/16") == "0.0.0.0"
+@@ P12 | F | Access or trunk? | easy | 1
+`if`, `elif` and `else` choose what runs. `==` compares, and a single `=` stores a value.
+```python example
+if speed >= 1000:
+    kind = "fast"
+else:
+    kind = "slow"
+```
+A port is a dictionary, such as `{"name": "Gi1", "mode": "access", "vlan": 20}`. Return the line that sets its VLAN. An access port gets `switchport access vlan 20`, a trunk gets `switchport trunk native vlan 20`. For any other mode return `"no switchport"`.
+--- starter
+def vlan_command(port):
+    if port["mode"] == "access":
+        return ""
+    # now the trunk, then everything else
+
+--- solution
+def vlan_command(port):
+    if port["mode"] == "access":
+        return f"switchport access vlan {port['vlan']}"
+    elif port["mode"] == "trunk":
+        return f"switchport trunk native vlan {port['vlan']}"
+    return "no switchport"
+--- tests
+access port :: vlan_command({"name": "Gi1", "mode": "access", "vlan": 20}) == "switchport access vlan 20"
+trunk port :: vlan_command({"name": "Gi2", "mode": "trunk", "vlan": 99}) == "switchport trunk native vlan 99"
+routed port :: vlan_command({"name": "Gi3", "mode": "routed"}) == "no switchport"
+@@ P13 | F | Walk into nested data | easy | 1
+Device APIs return dictionaries and lists inside each other. Go in one step at a time: a name for a dictionary, a loop or a number for a list.
+```python example
+reply = {"response": [{"hostname": "sw1", "role": "ACCESS"}]}
+reply["response"]                 # the list
+reply["response"][0]              # the first device
+reply["response"][0]["hostname"]  # "sw1"
+```
+Return the names of all interfaces that are **down**, in the order of the reply.
+--- starter
+def down_ports(reply):
+    # reply looks like
+    # {"interfaces": {"interface": [{"name": "Gi1", "oper-status": "up"}, ...]}}
+    result = []
+
+    return result
+--- solution
+def down_ports(reply):
+    result = []
+    for intf in reply["interfaces"]["interface"]:
+        if intf["oper-status"] == "down":
+            result.append(intf["name"])
+    return result
+--- tests
+finds the port that is down :: down_ports({"interfaces": {"interface": [{"name": "Gi1", "oper-status": "up"}, {"name": "Gi2", "oper-status": "down"}]}}) == ["Gi2"]
+all up :: down_ports({"interfaces": {"interface": [{"name": "Gi1", "oper-status": "up"}]}}) == []
+two are down :: down_ports({"interfaces": {"interface": [{"name": "Gi3", "oper-status": "down"}, {"name": "Gi1", "oper-status": "down"}]}}) == ["Gi3", "Gi1"]
+@@ P14 | F | A loop in one line | easy | 1
+A **comprehension** builds a list or a dictionary in one line. You will see it in many exam questions. Read it from the middle: *for each* item, *if* it fits, *put this* in the result.
+```python example
+ports = {"Gi1": "up", "Gi2": "down"}
+[p for p, state in ports.items() if state == "up"]   # ["Gi1"]
+{p: 1 for p in ports}                                # {"Gi1": 1, "Gi2": 1}
+```
+`.items()` gives each key with its value. Return a dictionary with only the VLANs whose ID is 100 or more.
+--- starter
+def high_vlans(vlans):
+    # vlans looks like {20: "USERS", 120: "GUEST"}
+    return {}
+--- solution
+def high_vlans(vlans):
+    return {vid: name for vid, name in vlans.items() if vid >= 100}
+--- tests
+keeps the high ones :: high_vlans({20: "USERS", 120: "GUEST", 100: "LAB"}) == {120: "GUEST", 100: "LAB"}
+none are high :: high_vlans({20: "USERS"}) == {}
+@@ P15 | F | Cut up show output | easy | 1
+Text from a device is one long string. `splitlines()` cuts it into lines, and `split()` cuts a line into words.
+```python example
+line = "Gi1  10.1.1.1  YES manual up  up"
+words = line.split()   # ["Gi1", "10.1.1.1", "YES", "manual", "up", "up"]
+words[0]               # the first word
+words[-1]              # the last word
+text.splitlines()[1:]  # all lines but the first, which is the header
+```
+Turn the output of `show ip interface brief` into a dictionary of interface and address. Leave out interfaces that say `unassigned`.
+--- starter
+def addresses(output):
+    result = {}
+    for line in output.splitlines()[1:]:
+        words = line.split()
+
+    return result
+--- solution
+def addresses(output):
+    result = {}
+    for line in output.splitlines()[1:]:
+        words = line.split()
+        if words[1] != "unassigned":
+            result[words[0]] = words[1]
+    return result
+--- tests
+reads two addresses :: addresses("Interface IP-Address OK? Method Status Protocol\nGi1 10.1.1.1 YES manual up up\nGi2 10.2.2.1 YES manual up up") == {"Gi1": "10.1.1.1", "Gi2": "10.2.2.1"}
+skips unassigned :: addresses("Interface IP-Address OK? Method Status Protocol\nGi1 unassigned YES unset down down\nLo0 10.0.0.1 YES manual up up") == {"Lo0": "10.0.0.1"}
+@@ P16 | F | When something goes wrong | easy | 1
+An error raises an **exception**, and the program stops unless you catch it. Put the risky line in `try` and the answer to the problem in `except`. Catch the exception you expect, not everything.
+```python example
+try:
+    vlan = int(text)
+except ValueError:
+    vlan = 1
+```
+`connect(host)` returns the hostname, or raises `ConnectionError`. Try each host. Return two lists: the names that you got, and the hosts that failed.
+--- starter
+def check_all(hosts, connect):
+    names = []
+    failed = []
+    for host in hosts:
+        names.append(connect(host))
+    return names, failed
+--- solution
+def check_all(hosts, connect):
+    names = []
+    failed = []
+    for host in hosts:
+        try:
+            names.append(connect(host))
+        except ConnectionError:
+            failed.append(host)
+    return names, failed
+--- tests
+all answer :: check_all(["a", "b"], lambda h: h.upper()) == (["A", "B"], [])
+one is offline, the rest go on :: check_all(["a", "x", "b"], lambda h: h.upper() if h != "x" else _raise(ConnectionError("offline"))) == (["A", "B"], ["x"])
+other errors are not hidden :: _raises(KeyError, lambda: check_all(["a"], lambda h: {}[h]))
+@@ P17 | 1.4 | Prefix to wildcard | easy | 2
+You know this from OSPF and ACLs. Now let Python do it. `prefix.split("/")` cuts `10.1.0.0/16` in two. A mask with 16 bits has 16 zeros at the end, so the wildcard is `2 ** 16 - 1` as a number.
+```python example
+n = 65535
+n // 256 % 256   # the third octet: 255
+n % 256          # the last octet: 255
+```
+Return the OSPF line `network 10.1.0.0 0.0.255.255 area 0`. In real code you would use the module `ipaddress`, but once by hand shows how it works.
+--- starter
+def ospf_network(prefix, area):
+    address, length = prefix.split("/")
+    n = 2 ** (32 - int(length)) - 1
+    octets = [n // 256 ** 3, n // 256 ** 2 % 256, n // 256 % 256, n % 256]
+    # join the four numbers with dots: ".".join(...) needs strings, so use str(o)
+
+    return ""
+--- solution
+def ospf_network(prefix, area):
+    address, length = prefix.split("/")
+    n = 2 ** (32 - int(length)) - 1
+    octets = [n // 256 ** 3, n // 256 ** 2 % 256, n // 256 % 256, n % 256]
+    wildcard = ".".join(str(o) for o in octets)
+    return f"network {address} {wildcard} area {area}"
+--- tests
+a /16 :: ospf_network("10.1.0.0/16", 0) == "network 10.1.0.0 0.0.255.255 area 0"
+a /30 :: ospf_network("10.9.9.4/30", 7) == "network 10.9.9.4 0.0.0.3 area 7"
+a /22 :: ospf_network("10.4.8.0/22", 0) == "network 10.4.8.0 0.0.3.255 area 0"
+@@ P18 | 2.7 | JSON in, JSON out | easy | 2
+`json.loads(text)` turns JSON text into Python data, and `json.dumps(data)` turns it back. In Python it is `True`, in JSON `true`.
+```python example
+import json
+data = json.loads('{"enabled": true}')
+data["enabled"]     # True
+data["mtu"] = 9000  # change or add a key
+```
+The text is a RESTCONF reply with one interface under `ietf-interfaces:interface`. Set its `description`, and return the result as JSON text.
+--- starter
+import json
+
+def describe(text, description):
+    data = json.loads(text)
+
+    return json.dumps(data)
+--- solution
+import json
+
+def describe(text, description):
+    data = json.loads(text)
+    data["ietf-interfaces:interface"]["description"] = description
+    return json.dumps(data)
+--- tests
+sets the description :: json.loads(describe('{"ietf-interfaces:interface": {"name": "Gi1", "enabled": true}}', "UPLINK"))["ietf-interfaces:interface"]["description"] == "UPLINK"
+keeps the rest :: json.loads(describe('{"ietf-interfaces:interface": {"name": "Gi1", "enabled": true}}', "X"))["ietf-interfaces:interface"]["enabled"] == True
+returns text :: isinstance(describe('{"ietf-interfaces:interface": {"name": "Gi1"}}', "X"), str)
+@@ P1 | 2.7 | VLAN payload builder | easy | 2
+Return a dictionary that is ready to send to IOS XE. The input is `{20: "USERS"}`.
+Use the member names `Cisco-IOS-XE-native:vlan` and `Cisco-IOS-XE-vlan:vlan-list`.
+--- starter
+def build(vlans):
+    # vlans looks like {20: "USERS", 30: "VOICE"}
+    entries = []
+    # add one {"id": ..., "name": ...} per VLAN
+
+    return {}
+--- solution
+def build(vlans):
+    entries = []
+    for vid, name in vlans.items():
+        entries.append({"id": vid, "name": name})
+    return {"Cisco-IOS-XE-native:vlan": {"Cisco-IOS-XE-vlan:vlan-list": entries}}
+--- tests
+one VLAN :: build({20: "USERS"}) == {"Cisco-IOS-XE-native:vlan": {"Cisco-IOS-XE-vlan:vlan-list": [{"id": 20, "name": "USERS"}]}}
+two VLANs keep their order :: [v["id"] for v in build({30: "V", 20: "U"})["Cisco-IOS-XE-native:vlan"]["Cisco-IOS-XE-vlan:vlan-list"]] == [30, 20]
+no VLANs gives an empty list :: build({})["Cisco-IOS-XE-native:vlan"]["Cisco-IOS-XE-vlan:vlan-list"] == []
+@@ P20 | 1.4 | Render an access list | medium | 2
+Rules come as a list of dictionaries, for example `{"action": "permit", "source": "10.1.0.0 0.0.255.255", "port": 22}`. Return the lines of an extended ACL. Number the entries 10, 20, 30 and so on.
+
+`enumerate(rules, start=1)` gives a counter with each item:
+```python example
+for i, rule in enumerate(["a", "b"], start=1):
+    print(i, rule)   # 1 a, then 2 b
+```
+The first line is `ip access-list extended <name>`. An entry looks like ` 10 permit tcp 10.1.0.0 0.0.255.255 any eq 22`, with one space in front.
+--- starter
+def acl(name, rules):
+    lines = [f"ip access-list extended {name}"]
+
+    return lines
+--- solution
+def acl(name, rules):
+    lines = [f"ip access-list extended {name}"]
+    for i, rule in enumerate(rules, start=1):
+        lines.append(f" {i * 10} {rule['action']} tcp {rule['source']} any eq {rule['port']}")
+    return lines
+--- tests
+the first line :: acl("MGMT", [])[0] == "ip access-list extended MGMT"
+one rule :: acl("MGMT", [{"action": "permit", "source": "10.1.0.0 0.0.255.255", "port": 22}])[1] == " 10 permit tcp 10.1.0.0 0.0.255.255 any eq 22"
+numbers go up by ten :: acl("A", [{"action": "permit", "source": "any", "port": 22}, {"action": "deny", "source": "any", "port": 23}])[2] == " 20 deny tcp any any eq 23"
+@@ P4 | 1.4 | Idempotent VLAN plan | medium | 2
+Compare the current and desired VLANs. Return a tuple `(add, remove)`. `add` is a dictionary of VLANs that are missing or have another name. `remove` is a sorted list of IDs that should go. Never remove VLAN 1.
+--- starter
+def plan(current, desired):
+    add = {}
+    remove = []
+    return add, remove
+--- solution
+def plan(current, desired):
+    add = {v: n for v, n in desired.items() if current.get(v) != n}
+    remove = sorted(v for v in current if v not in desired and v != 1)
+    return add, remove
+--- tests
+adds a missing VLAN :: plan({}, {20: "USERS"}) == ({20: "USERS"}, [])
+renames a VLAN :: plan({20: "OLD"}, {20: "USERS"}) == ({20: "USERS"}, [])
+removes extras in order :: plan({30: "B", 20: "A"}, {}) == ({}, [20, 30])
+never removes VLAN 1 :: plan({1: "default"}, {}) == ({}, [])
+a second run changes nothing :: plan({20: "USERS"}, {20: "USERS"}) == ({}, [])
+@@ P7 | 2.6 | Detect drift | medium | 2
+`intended` and `actual` map interface names to VLANs. Return a sorted list of tuples `(interface, intended, actual)` for each difference. Use `None` when a side has no value.
+--- starter
+def drift(intended, actual):
+    rows = []
+    return rows
+--- solution
+def drift(intended, actual):
+    rows = []
+    for name in sorted(set(intended) | set(actual)):
+        if intended.get(name) != actual.get(name):
+            rows.append((name, intended.get(name), actual.get(name)))
+    return rows
+--- tests
+a wrong VLAN :: drift({"Gi1": 20}, {"Gi1": 30}) == [("Gi1", 20, 30)]
+missing on the device :: drift({"Gi1": 20}, {}) == [("Gi1", 20, None)]
+unknown to the source of truth :: drift({}, {"Gi2": 99}) == [("Gi2", None, 99)]
+no drift :: drift({"Gi1": 20}, {"Gi1": 20}) == []
+@@ P19 | 1.3 | Build a RESTCONF request | medium | 2
+A RESTCONF call needs a method, a URL, headers and a body. Return them as a tuple `(method, url, headers, body)` that sets an interface description and keeps everything else.
+
+- The path is `/restconf/data/ietf-interfaces:interfaces/interface=<name>`.
+- A slash in the name becomes `%2F`. `text.replace("/", "%2F")` does that.
+- Send and accept `application/yang-data+json`.
+- The body has the member `ietf-interfaces:interface` with `name` and `description`.
+--- starter
+def describe_request(host, name, description):
+    url = f"https://{host}/restconf/data/"
+    headers = {}
+    body = {}
+    return "GET", url, headers, body
+--- solution
+def describe_request(host, name, description):
+    key = name.replace("/", "%2F")
+    url = f"https://{host}/restconf/data/ietf-interfaces:interfaces/interface={key}"
+    kind = "application/yang-data+json"
+    headers = {"Content-Type": kind, "Accept": kind}
+    body = {"ietf-interfaces:interface": {"name": name, "description": description}}
+    return "PATCH", url, headers, body
+--- tests
+the method keeps other settings :: describe_request("sw1", "GigabitEthernet1/0/5", "AP")[0] == "PATCH"
+the path :: describe_request("sw1", "GigabitEthernet1/0/5", "AP")[1] == "https://sw1/restconf/data/ietf-interfaces:interfaces/interface=GigabitEthernet1%2F0%2F5"
+the headers :: describe_request("sw1", "Gi1", "AP")[2] == {"Content-Type": "application/yang-data+json", "Accept": "application/yang-data+json"}
+the body has the real name :: describe_request("sw1", "GigabitEthernet1/0/5", "AP")[3] == {"ietf-interfaces:interface": {"name": "GigabitEthernet1/0/5", "description": "AP"}}
+@@ P2 | 1.6 | Offset pagination | medium | 2
+`fetch(offset, limit)` returns a list. The offset starts at **1**. Collect everything, and stop when a page is shorter than the limit.
+--- starter
+def get_all(fetch, limit=3):
+    items = []
+    offset = 1
+    while True:
+        page = fetch(offset, limit)
+        # collect, decide whether to stop, then move on
+        break
+    return items
+--- solution
+def get_all(fetch, limit=3):
+    items = []
+    offset = 1
+    while True:
+        page = fetch(offset, limit)
+        items.extend(page)
+        if len(page) < limit:
+            break
+        offset += limit
+    return items
+--- tests
+seven items in three pages :: get_all(lambda o, n: list(range(1, 8))[o-1:o-1+n]) == [1, 2, 3, 4, 5, 6, 7]
+an exact multiple still ends :: get_all(lambda o, n: list(range(1, 7))[o-1:o-1+n]) == [1, 2, 3, 4, 5, 6]
+an empty result :: get_all(lambda o, n: []) == []
+@@ P21 | 1.6 | A small API client | medium | 2
+A **class** groups data with the functions that use it. `__init__` runs when you create the object, and `self` is the object itself. `requests.Session` is a class like this.
+```python example
+class Switch:
+    def __init__(self, name):
+        self.name = name
+    def label(self):
+        return f"switch {self.name}"
+
+Switch("sw1").label()   # "switch sw1"
+```
+Write `Client`. It keeps `send` and gets a token **once**, with `send("POST", "/token", {})`. `get(path)` calls `send("GET", path, headers)` with the token in the header `X-Auth-Token`.
+--- starter
+class Client:
+    def __init__(self, send):
+        self.send = send
+        # get the token here and keep it in self.token
+
+    def get(self, path):
+        return None
+--- solution
+class Client:
+    def __init__(self, send):
+        self.send = send
+        self.token = send("POST", "/token", {})
+
+    def get(self, path):
+        return self.send("GET", path, {"X-Auth-Token": self.token})
+--- tests
+sends the token :: Client(lambda m, p, h: "T1" if p == "/token" else h).get("/devices") == {"X-Auth-Token": "T1"}
+uses GET and the path :: Client(lambda m, p, h: "T1" if p == "/token" else (m, p)).get("/devices") == ("GET", "/devices")
+logs in only once :: (lambda log: (lambda c: (c.get("/a"), c.get("/b"), log.count("/token")))(Client(lambda m, p, h: log.append(p) or "T")))([])[2] == 1
+@@ P3 | 1.6 | Obey Retry-After | medium | 3
+`send()` returns `(status, headers, body)`. On 429, call `sleep` with the seconds from `Retry-After` and try again. On 200, return the body. After `tries` attempts raise `RuntimeError`.
+--- starter
+def call(send, sleep, tries=3):
+    for attempt in range(tries):
+        status, headers, body = send()
+        # handle 200 and 429
+
+    raise RuntimeError("gave up")
+--- solution
+def call(send, sleep, tries=3):
+    for attempt in range(tries):
+        status, headers, body = send()
+        if status == 200:
+            return body
+        if status == 429:
+            sleep(int(headers["Retry-After"]))
+    raise RuntimeError("gave up")
+--- tests
+returns the body :: call(lambda: (200, {}, "ok"), lambda s: None) == "ok"
+waits, then succeeds :: (lambda r, w: (call(lambda: r.pop(0), w.append), w))([(429, {"Retry-After": "4"}, ""), (200, {}, "ok")], []) == ("ok", [4])
+gives up after three tries :: _raises(RuntimeError, lambda: call(lambda: (429, {"Retry-After": "1"}, ""), lambda s: None))
+@@ P22 | 1.6 | Renew an expired token | hard | 3
+`login()` returns a token. `send(token)` returns `(status, body)`. Get a token and send the request. On **401**, log in again and repeat the request **once**. If it is still 401, raise `PermissionError`. For another status of 400 or more, raise `RuntimeError`. Otherwise return the body.
+--- starter
+def call(login, send):
+
+    return None
+--- solution
+def call(login, send):
+    status, body = send(login())
+    if status == 401:
+        status, body = send(login())
+    if status == 401:
+        raise PermissionError("login refused")
+    if status >= 400:
+        raise RuntimeError(f"HTTP {status}")
+    return body
+--- tests
+works at once :: call(lambda: "t", lambda t: (200, "ok")) == "ok"
+renews one time :: (lambda r, n: (call(lambda: n.append(1) or "t", lambda t: r.pop(0)), len(n)))([(401, ""), (200, "ok")], []) == ("ok", 2)
+stops after the second 401 :: (lambda n: (_raises(PermissionError, lambda: call(lambda: n.append(1) or "t", lambda t: (401, ""))), len(n)))([]) == (True, 2)
+reports a server error :: _raises(RuntimeError, lambda: call(lambda: "t", lambda t: (500, "")))
+@@ P23 | 1.6 | Follow the next link | hard | 3
+Meraki and NetBox tell you where the next page is. `get(url)` returns `(items, next_url)`. On the last page, `next_url` is `None`. Collect all items. Stop with `RuntimeError` if a URL comes back that you have already read, because the loop would never end.
+--- starter
+def get_all(get, url):
+
+    return []
+--- solution
+def get_all(get, url):
+    items = []
+    seen = set()
+    while url:
+        if url in seen:
+            raise RuntimeError("page loop")
+        seen.add(url)
+        page, url = get(url)
+        items.extend(page)
+    return items
+--- tests
+three pages :: get_all(lambda u: {"/1": ([1, 2], "/2"), "/2": ([3], "/3"), "/3": ([4], None)}[u], "/1") == [1, 2, 3, 4]
+one page :: get_all(lambda u: ([7], None), "/1") == [7]
+notices a loop :: _raises(RuntimeError, lambda: get_all(lambda u: ([1], "/1"), "/1"))
+@@ P5 | 3.6 | Validate everything | medium | 3
+Return a clean `(vlan_id, name)` tuple, or raise `ValueError`. The ID must be 1 to 4094. The name must contain only letters, digits, `_` and `-`, with 1 to 32 characters.
+--- starter
+import re
+
+def clean(vlan, name):
+    # raise ValueError if anything is wrong
+    return vlan, name
+--- solution
+import re
+
+def clean(vlan, name):
+    vlan = int(vlan)
+    if not 1 <= vlan <= 4094:
+        raise ValueError("VLAN out of range")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", name):
+        raise ValueError("bad name")
+    return vlan, name
+--- tests
+accepts good input :: clean("20", "USERS") == (20, "USERS")
+rejects 4095 :: _raises(ValueError, lambda: clean("4095", "X"))
+rejects text as an ID :: _raises(ValueError, lambda: clean("20; reload", "X"))
+rejects a hidden second line :: _raises(ValueError, lambda: clean("20", "USERS\nno router ospf 1"))
+rejects an empty name :: _raises(ValueError, lambda: clean("20", ""))
+@@ P24 | 1.3 | OSPF payload from intent | hard | 3
+The intent is `{"process": 1, "networks": [["10.1.0.0", "0.0.255.255", 0]]}`. Return the body for `Cisco-IOS-XE-ospf:router-ospf`:
+```json body
+{"Cisco-IOS-XE-ospf:router-ospf": {"ospf": {"process-id": [
+  {"id": 1, "network": [
+    {"ip": "10.1.0.0", "wildcard": "0.0.255.255", "area": 0}]}]}}}
+```
+A `for` loop can unpack a list with a known number of values: `for ip, wildcard, area in networks:`.
+--- starter
+def ospf_body(intent):
+
+    return {}
+--- solution
+def ospf_body(intent):
+    networks = [
+        {"ip": ip, "wildcard": wildcard, "area": area}
+        for ip, wildcard, area in intent["networks"]
+    ]
+    process = {"id": intent["process"], "network": networks}
+    return {"Cisco-IOS-XE-ospf:router-ospf": {"ospf": {"process-id": [process]}}}
+--- tests
+one network :: ospf_body({"process": 1, "networks": [["10.1.0.0", "0.0.255.255", 0]]}) == {"Cisco-IOS-XE-ospf:router-ospf": {"ospf": {"process-id": [{"id": 1, "network": [{"ip": "10.1.0.0", "wildcard": "0.0.255.255", "area": 0}]}]}}}
+two networks :: len(ospf_body({"process": 7, "networks": [["10.1.0.0", "0.0.0.255", 0], ["10.2.0.0", "0.0.0.255", 5]]})["Cisco-IOS-XE-ospf:router-ospf"]["ospf"]["process-id"][0]["network"]) == 2
+@@ P25 | 1.4 | Change only what is different | hard | 3
+`get(name)` returns the current settings of an interface, or `None` if it does not exist. `patch(name, changes)` sends a change. Compare with `wanted` and send **only** the settings that differ. Send nothing if nothing differs. Return `"created"`, `"changed"` or `"ok"`.
+--- starter
+def ensure(get, patch, name, wanted):
+    current = get(name)
+
+    return "ok"
+--- solution
+def ensure(get, patch, name, wanted):
+    current = get(name)
+    if current is None:
+        patch(name, wanted)
+        return "created"
+    changes = {k: v for k, v in wanted.items() if current.get(k) != v}
+    if not changes:
+        return "ok"
+    patch(name, changes)
+    return "changed"
+--- tests
+nothing to do sends nothing :: (lambda sent: (ensure(lambda n: {"mtu": 9000, "enabled": True}, lambda n, c: sent.append(c), "Gi1", {"mtu": 9000}), sent))([]) == ("ok", [])
+sends only the difference :: (lambda sent: (ensure(lambda n: {"mtu": 1500, "enabled": True}, lambda n, c: sent.append((n, c)), "Gi1", {"mtu": 9000, "enabled": True}), sent))([]) == ("changed", [("Gi1", {"mtu": 9000})])
+creates a new one :: (lambda sent: (ensure(lambda n: None, lambda n, c: sent.append(c), "Lo5", {"enabled": True}), sent))([]) == ("created", [{"enabled": True}])
+@@ P6 | 3.3 | Read a play recap | medium | 3
+Turn recap lines into a dictionary of the hosts that need attention. Use `"unreachable"` or `"failed"` as the value. Leave healthy hosts out.
+--- starter
+import re
+
+def problems(recap):
+    result = {}
+    for line in recap.strip().splitlines():
+        host, stats = line.split(":", 1)
+        # stats looks like " ok=2 changed=1 unreachable=0 failed=1"
+
+    return result
+--- solution
+import re
+
+def problems(recap):
+    result = {}
+    for line in recap.strip().splitlines():
+        host, stats = line.split(":", 1)
+        n = {k: int(v) for k, v in re.findall(r"(\w+)=(\d+)", stats)}
+        if n.get("unreachable"):
+            result[host.strip()] = "unreachable"
+        elif n.get("failed"):
+            result[host.strip()] = "failed"
+    return result
+--- tests
+finds both kinds :: problems("sw1 : ok=4 changed=0 unreachable=0 failed=0\nsw2 : ok=0 changed=0 unreachable=1 failed=0\nsw3 : ok=2 changed=1 unreachable=0 failed=1") == {"sw2": "unreachable", "sw3": "failed"}
+all healthy :: problems("sw1 : ok=4 changed=2 unreachable=0 failed=0") == {}
+@@ P27 | 3.2 | From event to chat message | hard | 3
+`events` is a list of syslog lines, such as `%OSPF-5-ADJCHG: Nbr 10.0.0.2 Down`. The digit between the two hyphens is the severity. Return **one** message text for the chat, with every line of severity 3 or lower (more serious), one per line. Start with `2 serious events` or `1 serious event`. Return `None` if there is nothing to report. Ignore lines without a severity.
+
+A **regular expression** finds the digit:
+```python example
+m = re.search(r"%\w+-(\d)-", line)
+if m:
+    severity = int(m.group(1))
+```
+--- starter
+import re
+
+def summary(events):
+    serious = []
+
+    return None
+--- solution
+import re
+
+def summary(events):
+    serious = []
+    for line in events:
+        m = re.search(r"%\w+-(\d)-", line)
+        if m and int(m.group(1)) <= 3:
+            serious.append(line)
+    if not serious:
+        return None
+    word = "event" if len(serious) == 1 else "events"
+    return "\n".join([f"{len(serious)} serious {word}"] + serious)
+--- tests
+picks the serious lines :: summary(["%OSPF-5-ADJCHG: a", "%LINK-3-UPDOWN: b", "%SYS-2-MALLOCFAIL: c"]) == "2 serious events\n%LINK-3-UPDOWN: b\n%SYS-2-MALLOCFAIL: c"
+one event :: summary(["%LINK-3-UPDOWN: b"]) == "1 serious event\n%LINK-3-UPDOWN: b"
+nothing serious :: summary(["%OSPF-5-ADJCHG: a"]) is None
+ignores other text :: summary(["reload in 5 minutes"]) is None
+@@ P28 | 3.4 | Check the network after a change | hard | 3
+`before` and `after` map each device to its OSPF neighbours and their states, such as `{"r1": {"10.0.0.2": "FULL"}}`. Return a sorted list of problems. A neighbour that is gone gives `"r1: 10.0.0.2 lost"`. A neighbour that was FULL and is not any more gives `"r1: 10.0.0.2 is INIT"`. New neighbours are fine. A device that is missing in `after` has lost all of its neighbours.
+--- starter
+def problems(before, after):
+    found = []
+
+    return sorted(found)
+--- solution
+def problems(before, after):
+    found = []
+    for device, neighbors in before.items():
+        now = after.get(device, {})
+        for ip, state in neighbors.items():
+            if ip not in now:
+                found.append(f"{device}: {ip} lost")
+            elif state == "FULL" and now[ip] != "FULL":
+                found.append(f"{device}: {ip} is {now[ip]}")
+    return sorted(found)
+--- tests
+no change :: problems({"r1": {"10.0.0.2": "FULL"}}, {"r1": {"10.0.0.2": "FULL"}}) == []
+a lost neighbour :: problems({"r1": {"10.0.0.2": "FULL"}}, {"r1": {}}) == ["r1: 10.0.0.2 lost"]
+a state that got worse :: problems({"r1": {"10.0.0.2": "FULL"}}, {"r1": {"10.0.0.2": "INIT"}}) == ["r1: 10.0.0.2 is INIT"]
+a missing device :: problems({"r2": {"10.0.0.9": "FULL"}}, {"r1": {"10.0.0.2": "FULL"}}) == ["r2: 10.0.0.9 lost"]
+new neighbours are fine :: problems({"r1": {}}, {"r1": {"10.0.0.7": "FULL"}}) == []
+@@ P26 | 1.4 | Change, check, roll back | hard | 3
+Write the core of a safe change. `device` has four functions: `backup()`, `apply(config)`, `healthy()` and `restore(saved)`. Take a backup and apply the change. If `apply` raises an exception, or if `healthy()` is false afterwards, restore the backup and return `"rolled back"`. Otherwise return `"done"`. If `backup()` itself fails, do not change anything and let the error through.
+--- starter
+def safe_change(device, config):
+    saved = device.backup()
+
+    return "done"
+--- solution
+def safe_change(device, config):
+    saved = device.backup()
+    try:
+        device.apply(config)
+        good = device.healthy()
+    except Exception:
+        good = False
+    if not good:
+        device.restore(saved)
+        return "rolled back"
+    return "done"
+--- tests
+a good change stays :: (lambda d: (safe_change(d, "new"), d.log))(_Device()) == ("done", ["backup", "apply new"])
+a bad result is undone :: (lambda d: (safe_change(d, "new"), d.log[-1]))(_Device(sick=True)) == ("rolled back", "restore old")
+an error in apply is undone :: (lambda d: (safe_change(d, "new"), d.log[-1]))(_Device(broken=True)) == ("rolled back", "restore old")
+no backup, no change :: (lambda d: (_raises(OSError, lambda: safe_change(d, "new")), d.log))(_Device(nobackup=True)) == (True, [])
+@@ P8 | 4.4 | Build the agent loop | hard | 3
+`llm(messages)` returns a dictionary. If it has `"tool"`, call `tools[name](**args)` and append the result as `{"role": "tool", "content": result}`. If not, return its `"content"`. Append every model reply too. After `max_steps`, return `"stopped"`.
+--- starter
+def agent(llm, tools, question, max_steps=4):
+    messages = [{"role": "user", "content": question}]
+    for _ in range(max_steps):
+        reply = llm(messages)
+        # reply is {"content": "..."} or {"tool": "name", "args": {...}}
+
+    return "stopped"
+--- solution
+def agent(llm, tools, question, max_steps=4):
+    messages = [{"role": "user", "content": question}]
+    for _ in range(max_steps):
+        reply = llm(messages)
+        messages.append(reply)
+        if "tool" not in reply:
+            return reply["content"]
+        try:
+            result = tools[reply["tool"]](**reply["args"])
+        except Exception as err:
+            result = f"error: {err}"
+        messages.append({"role": "tool", "content": result})
+    return "stopped"
+--- tests
+answers directly :: agent(lambda m: {"content": "hi"}, {}, "hello") == "hi"
+uses a tool, then answers :: agent(lambda m: {"content": f"VLANs {m[-1]['content']}"} if m[-1].get("role") == "tool" else {"tool": "vlans", "args": {"d": "sw1"}}, {"vlans": lambda d: [20]}, "q") == "VLANs [20]"
+stops an endless loop :: agent(lambda m: {"tool": "x", "args": {}}, {"x": lambda: 1}, "q") == "stopped"
+survives a tool that fails :: agent(lambda m: {"content": "device offline"} if "error" in str(m[-1].get("content")) else {"tool": "x", "args": {}}, {"x": lambda: 1/0}, "q") == "device offline"

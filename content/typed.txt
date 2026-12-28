@@ -1,0 +1,171 @@
+@@ L1
+GET `url` with the session and stop waiting after 10 seconds. Store the answer in `resp`.
+Check if the server said "too many requests".
+Sleep for the number of seconds that the header `Retry-After` asks for.
+Go back to the top of the loop and try the same page again.
+Turn any other HTTP error into an exception.
+Add the devices on this page to the list `items`. || items += resp.json()
+Set `url` to the link of the next page, or to `None` if there is none. Use `resp.links`.
+@@ L2
+POST to the Catalyst Center token path with Basic authentication (`user`, `pw`) and a timeout of 10. Store the answer in `r`. || r = s.post(f"{base}/dna/system/api/v1/auth/token", auth=(user, pw), timeout=10)
+Put the token from the JSON reply in the session header that Catalyst Center reads.
+Build the APIC login `body`: an `aaaUser` object with `attributes` for `name` and `pwd`.
+POST `body` as JSON to the APIC login path, with a timeout of 10, and raise an exception on an error. || s.post(f"{base}/api/aaaLogin.json", json=body, timeout=10).raise_for_status()
+Finish the call: send the two SD-WAN Manager login fields as form data, with a timeout of 10.
+SD-WAN Manager answers a failed login with an HTML page. Check if there is any text in `r`.
+Start the line that stores the XSRF token in the session header. The value comes from `s.get(` on the next line.
+@@ L3
+Open an ncclient connection to `host` on the NETCONF port, as user `auto`. The call goes on in the next line.
+Read the password from the environment variable `NET_PASS`, check the host key, and name the session `m`.
+Lock the candidate datastore for this block.
+Load `config` into the candidate datastore.
+Ask the device to check the candidate datastore.
+Make the candidate the running configuration.
+Something failed: throw away the changes in the candidate.
+@@ L4
+Open the container `vlan`, with the module prefix of the native model.
+Open the list `vlan-list`. It comes from another module, so it needs that prefix.
+Give the entry the VLAN ID 30, as a number.
+Encode the empty leaf `shutdown`. It is the last member.
+@@ L5
+Ask for a reply in YANG JSON (a member of the headers dictionary).
+Say that the body is YANG JSON (a member of the headers dictionary).
+Set `base` to the RESTCONF data root on `10.0.0.1`.
+Set `path` to interface `Loopback10` in the module `ietf-interfaces`.
+Give the interface its IANA type: a software loopback.
+Open the container for IPv4. It comes from another module, so it needs that prefix.
+Merge `body` into the interface, with a timeout of 10, and raise an exception on an error. || s.patch(f"{base}{path}", json=body, timeout=10).raise_for_status()
+GET the same path, but only operational state. Use `params`, a timeout of 10, and the name `state`. || state = s.get(f"{base}{path}", params={"content": "nonconfig"}, timeout=10)
+@@ L6
+Set the connection type to the CLI over SSH, with its full collection name.
+Set the network OS to IOS, with its full collection name.
+Run the play on the group `access`.
+Call the module that manages VLANs on IOS, with its full name.
+Add these VLANs and leave the others alone.
+Call the handler `Save config` if something changed.
+Run this task only if the registered result `vlans` says that something changed.
+@@ L7
+Open the block that says which providers this code needs.
+Name the source of the Cisco IOS XE provider in the registry.
+Create one VLAN for each entry of the variable `vlans`.
+Take the VLAN ID from the key of the map.
+Take the name from the value of the map.
+Point the SVI at the VLAN ID of VLAN resource `this`, key `20`, so that Terraform creates the VLAN first.
+Set the address mask to a /24.
+@@ L8
+List the four stages in order: build, prevalidation, deploy, postvalidation.
+Give the build job a Docker daemon: the image `docker:27-dind`.
+Do a dry run of `site.yml` with the inventory `cml.yml`, and show the differences. || - ansible-playbook -i cml.yml site.yml --diff --check
+Hand files on to later jobs: open the block.
+Open the block that decides if the job runs.
+The job waits until a person starts it.
+Compare the snapshots `before` and `after` with pyATS, and write the result to the folder `diffs`.
+Keep the files even if the job fails.
+@@ L9
+Publish container port 8080 as port 8000 on the host. || ports: ['8000:8080']
+Tell the app where the database is: the name of the service `postgres`.
+Wait until the database passes its health check.
+Open the block that attaches storage to the service.
+Mount the named volume `pgdata` at the data folder of PostgreSQL, `/var/lib/postgresql/data`.
+Attach the service to the network `back` only.
+Cut this network off from the outside.
+@@ L10
+Import the client class of the CML library.
+Create a lab called `change-test` and store it in `lab`.
+Create the node `r1` from the definition `iosv` at position 0, 0.
+Give `r1` a start configuration that sets the hostname `r1`.
+Connect `r1` and `r2`.
+Open the block that runs whether the test passes or fails.
+Clear the lab's stored state, so that it can be removed.
+@@ L11
+Name the NetBox inventory plugin with its full name.
+Check the certificate of NetBox.
+Build groups from the device roles.
+Loop over the interface and VLAN pairs in `intended`, with the names `intf` and `vlan`.
+Keep the pair only if `actual` holds another VLAN for that interface, or none.
+@@ L12
+Switch on the process that telemetry needs.
+Encode the data as key-value GPB.
+Pick the CPU use of the last five seconds, in the model `process-cpu-ios-xe-oper`.
+Choose the stream for YANG data.
+Send an update every 30 seconds. The unit is one hundredth of a second.
+Send the data to `10.10.5.20`, port `57500`, with gRPC over TCP.
+@@ L13
+Start the class `WebhookHandler`, based on the standard logging handler.
+Define the method that logging calls for every record.
+POST the formatted record as `text` to the address in the environment variable `HOOK_URL`, with a timeout of 5.
+Let the logger `log` pass everything from INFO upwards. || log.setLevel("INFO")
+Create the handler `syslog` that sends to `10.10.5.30`, port 514.
+Send only ERROR and worse to the chat (the handler is `hook`). || hook.setLevel("ERROR")
+@@ L14
+Read the password from the environment variable `PYATS_PASS`, in testbed syntax.
+Set the OS of the device to IOS XE, as pyATS names it.
+Set the connection `cli` to SSH on `10.0.0.11`. Write it on one line with braces.
+Import the test framework of pyATS.
+Start the class `Setup` for the common setup.
+Mark the next method as a test.
+Parse `show ip ospf neighbor` on device `sw1` of the testbed, and store the result in `out`.
+The test passes only if the state in `data` starts with FULL. Show `nbr` if it does not.
+@@ L15
+Create an RSA key with the label `WEB` and 3072 bits.
+Create the trustpoint `CORP`.
+Enrol by copy and paste.
+Add the name `sw1.example.com` that clients will check.
+Load the CA certificate for `CORP`.
+Create the certificate request for `CORP`.
+Load the signed certificate for `CORP`.
+@@ L16
+Read `TOKEN` from the environment variable `API_TOKEN`. Fail if it is missing.
+Accept `host` only if it is a real IP address, and keep it as text.
+Send one ping to `host` without a shell, with `check` off, and return the result.
+Check that the **whole** `name` has 1 to 32 letters, digits, underscores or hyphens, and act if it does not. || if not re.fullmatch(r"[A-Za-z0-9_\-]{1,32}", name): || if not re.fullmatch(r"[a-zA-Z0-9_-]{1,32}", name):
+Return the YAML in the file `f`, without the risk that it creates Python objects.
+Compare `got` and `expected` in constant time, and return the result. || return hmac.compare_digest(expected, got)
+@@ L17
+Import the server class.
+Register the next function as a tool on `mcp`. || @mcp.tool()
+Define `get_vlans`. It takes `device`, a string, and returns a list of integers.
+Write `Return the VLAN IDs on one device. Read only.` as the description that the model reads.
+Report `Unknown device: ` and the device to the model as a tool error.
+Register the next function as the resource `inventory://devices`.
+Start the server over HTTP on port 8000, reachable from this machine only.
+@@ L18
+Add the standing rules, `Use tools for device facts. Never guess.`, in the role that has the most weight.
+Add the `question` in the role of the person.
+Start a loop that ends after `max_steps` rounds. The counter is not used.
+Send `messages` and `tools` to the model, and store the answer in `reply`.
+Keep the answer of the model in the history.
+Turn the exception `err` into a result with the key `error` that the model can read.
+Mark the message as the result of a tool.
+Link the result to the request, by the `id` in `call`.
+@@ L19
+Call the module for OSPF version 2 on IOS, with its full name.
+Open the list of OSPF processes.
+Match a /16 with a wildcard mask.
+Start the list entry for IPv4 access lists.
+Make it an extended access list.
+Let the matching traffic pass.
+Add this configuration and leave the rest alone.
+@@ L20
+Open the OSPF resource of the IOS XE provider and call it `core`.
+Open the list of networks.
+Match a /16 with a wildcard mask.
+Let the matching traffic pass (attribute `ace_rule_action`).
+Match TCP (attribute `ace_rule_protocol`).
+Match every destination.
+Match the SSH port as destination. The provider wants text.
+@@ L21
+Open the OSPF router container, with the module prefix `Cisco-IOS-XE-ospf`.
+Open the list of OSPF processes.
+Set the process ID to 1.
+Add the network 10.2.0.0/16 in area 0, on one line with braces.
+Merge `body` into `url`, with a timeout of 10, and raise an exception on an error.
+Call the operation that saves the configuration, with a timeout of 30, and raise an exception on an error. The module is `cisco-ia`. || session.post(f"{root}/operations/cisco-ia:save-config", timeout=30).raise_for_status()
+@@ L22
+Turn the text `prefix` into a network object called `net`.
+Take the wildcard mask from `net`.
+Run `show version` on `conn` with the Genie parser, and store its `version` part in `data`.
+Return `host`, `model` and `serial` from the Genie keys `hostname`, `chassis` and `chassis_sn`.
+List in `missing` each line of `ospf_lines(networks)` that is not in `running`.
+Go on only if something is missing.
+Save the running configuration.

@@ -1,0 +1,598 @@
+@@ 1.6a | 1.6 | Pagination, rate limits and retries | 14
+~ The three things that break every first API script.
+# Pagination: you only got page one
+APIs return big lists in pieces. If your script finds exactly 50, 100 or 500 devices, suspect pagination.
+| Style | How it works | Used by |
+| Link header | Follow the `rel="next"` URL until there is none | Meraki, Webex |
+| Offset and limit | Raise the offset by the limit each time | Catalyst Center |
+| Page number | Ask for page 1, 2, 3 with a size | ISE ERS, ACI |
+Meraki uses `perPage` and `startingAfter`. Webex uses `max`. Catalyst Center uses `offset`, which **starts at 1**, and `limit`. ISE ERS uses `size` and `page`. ACI uses `page` and `page-size`, and its pages **start at 0**.
+# Following the Link header
+```python
+import requests
+
+def get_all(session, url, params=None):
+    items = []
+    while url:
+        resp = session.get(url, params=params, timeout=10)
+        resp.raise_for_status()
+        items.extend(resp.json())
+        url = resp.links.get("next", {}).get("url")
+        params = None        # the next URL already has them
+    return items
+```
+`requests` parses the Link header into `resp.links` for you. Use `extend`, not `append`, or you end up with a list of lists.
+# Rate limits: obey Retry-After
+When you go too fast the API answers **429 Too Many Requests**. Many APIs, including Meraki and Webex, add a `Retry-After` header with the seconds to wait. Meraki allows **10 requests per second per organization**, shared by every app that talks to it.
+```python
+import random
+import time
+
+def call(session, method, url, tries=5, **kw):
+    for attempt in range(tries):
+        resp = session.request(method, url, timeout=10, **kw)
+        if resp.status_code == 429:
+            wait = int(resp.headers.get("Retry-After", 2 ** attempt))
+        elif resp.status_code in (502, 503, 504):
+            wait = 2 ** attempt + random.random()
+        else:
+            resp.raise_for_status()
+            return resp
+        time.sleep(wait)
+    raise RuntimeError(f"gave up after {tries} tries: {url}")
+```
+- **Exponential backoff** doubles the wait each time.
+- **Jitter** adds a random part so that many clients do not all retry together.
+- A **maximum number of tries** stops an endless loop.
+!trap Do not retry a 400, 401, 403 or 404 in this loop. The same bad request will fail the same way.
+# Errors worth separating
+```python
+import requests
+
+def safe_get(session, url):
+    try:
+        resp = session.get(url, timeout=(3, 30))   # connect, read
+        resp.raise_for_status()
+        return resp.json()
+    except requests.exceptions.Timeout:
+        print("device slow or unreachable")
+    except requests.exceptions.SSLError:
+        print("certificate not trusted")
+    except requests.exceptions.ConnectionError:
+        print("cannot connect")
+    except requests.exceptions.HTTPError as err:
+        print("API said no:", err.response.status_code)
+```
+Order matters. `SSLError` is a kind of `ConnectionError`, so catch the more specific one first.
+
+@@ 1.6b | 1.6 | Logging in to all seven platforms | 14
+~ Seven APIs, five ways in.
+# The cheat sheet
+| Platform | How you log in | What you send next |
+| IOS XE RESTCONF | HTTP Basic on every call | `Authorization: Basic` |
+| Meraki | API key | `Authorization: Bearer <key>` |
+| Webex | Access or bot token | `Authorization: Bearer <token>` |
+| Catalyst Center | POST with Basic for a token | `X-Auth-Token` |
+| ACI | POST JSON to `aaaLogin` | Cookie `APIC-cookie` |
+| SD-WAN | POST a form to `j_security_check` | Cookie `JSESSIONID` and `X-XSRF-TOKEN` |
+| ISE ERS | HTTP Basic on every call | `Authorization: Basic` |
+# Catalyst Center: token in a header
+```python
+import requests
+
+def catc_session(host, user, password):
+    s = requests.Session()
+    r = s.post(f"https://{host}/dna/system/api/v1/auth/token",
+               auth=(user, password), timeout=10)
+    r.raise_for_status()
+    s.headers["X-Auth-Token"] = r.json()["Token"]
+    return s
+```
+The token lasts **60 minutes**. After that you get a 401 and must log in again. Changes are asynchronous: a POST returns **202** with a `taskId`, and you poll `/dna/intent/api/v1/task/{taskId}` until it finishes.
+# ACI: a cookie in a session
+```python
+import requests
+
+def apic_session(host, user, password):
+    s = requests.Session()
+    body = {"aaaUser": {"attributes": {"name": user, "pwd": password}}}
+    r = s.post(f"https://{host}/api/aaaLogin.json", json=body, timeout=10)
+    r.raise_for_status()
+    return s          # the session now holds APIC-cookie
+```
+ACI is an object tree. `/api/class/fvTenant.json` finds every object of a class. `/api/mo/uni/tn-PROD.json` reads one object by its distinguished name (DN). Keep a session alive with `GET /api/aaaRefresh.json`.
+# SD-WAN: cookie plus XSRF token
+```python
+import requests
+
+def sdwan_session(host, user, password):
+    s = requests.Session()
+    r = s.post(f"https://{host}/j_security_check",
+               data={"j_username": user, "j_password": password}, timeout=10)
+    if r.text:                       # a login page means it failed
+        raise PermissionError("SD-WAN login failed")
+    t = s.get(f"https://{host}/dataservice/client/token", timeout=10)
+    s.headers["X-XSRF-TOKEN"] = t.text
+    return s
+```
+!trap A failed SD-WAN login still returns **200 OK**, with an HTML login page in the body. `raise_for_status()` will not catch it. Check that the body is empty.
+Note `data=` sends a form. Using `json=` here is a classic mistake.
+# ISE and Webex
+**ISE** External RESTful Services (ERS) is **off by default**. Turn it on in the admin GUI. The account must be in **ERS Admin** (read and write) or **ERS Operator** (read only). ERS has traditionally used port **9060**.
+**Webex** posts a message like this:
+```python
+import os
+import requests
+
+requests.post(
+    "https://webexapis.com/v1/messages",
+    headers={"Authorization": f"Bearer {os.environ['WEBEX_TOKEN']}"},
+    json={"roomId": os.environ["ROOM_ID"], "markdown": "**edge1** is down"},
+    timeout=10,
+).raise_for_status()
+```
+In a group space, a **bot only sees messages that mention it**. A Webex webhook tells you that a message exists but does not include its text, so you must GET the message by its ID.
+# Persistent authentication
+Do not log in before every call. Hold one `requests.Session()`, reuse its token or cookie and TCP connection, and when you see a 401, log in **once** more and repeat the request. Logging in every time wastes calls, hits limits and can fill the session table: SD-WAN Manager allows 100 sessions and then drops the least recently used one.
+
+@@ 1.4 | 1.4 | Python for network configuration | 14
+~ Libraries, sessions and safe changes.
+# Pick the right library
+| Library | Talks to | Good for |
+| `requests` | Any REST or RESTCONF API | Controllers, IOS XE |
+| `ncclient` | NETCONF | Structured config with candidate and commit |
+| `netmiko` | SSH CLI | Older gear with no API |
+| `meraki`, `catalystcentersdk`, `webexpythonsdk` | One platform | Pagination and retries done for you |
+| `pyats` / `genie` | CLI, parsed to data | Testing and validation |
+# NETCONF with ncclient
+```python
+import os
+from ncclient import manager
+
+CONFIG = """
+<config xmlns="urn:ietf:params:xml:ns:netconf:base:1.0">
+  <native xmlns="http://cisco.com/ns/yang/Cisco-IOS-XE-native">
+    <vlan>
+      <vlan-list xmlns="http://cisco.com/ns/yang/Cisco-IOS-XE-vlan">
+        <id>20</id>
+        <name>USERS</name>
+      </vlan-list>
+    </vlan>
+  </native>
+</config>
+"""
+
+with manager.connect(
+    host="10.0.0.1", port=830,
+    username="admin", password=os.environ["NET_PASS"],
+    hostkey_verify=True,
+) as m:
+    reply = m.edit_config(target="running", config=CONFIG)
+    print(reply.ok)
+```
+The payload is wrapped in `<config>`. To delete, add `operation="delete"` to the element, in the NETCONF base namespace. Without that attribute, the default operation is **merge**.
+# Read state with a filter
+```python
+FILTER = """
+<filter type="subtree">
+  <interfaces xmlns="urn:ietf:params:xml:ns:yang:ietf-interfaces"/>
+</filter>
+"""
+
+def read(m):
+    config_only = m.get_config(source="running", filter=FILTER)
+    config_and_state = m.get(filter=FILTER)
+    return config_only, config_and_state
+```
+`get_config` returns configuration only. `get` returns configuration **and** operational state such as counters.
+# The CLI way with netmiko
+```python
+import os
+from netmiko import ConnectHandler
+
+device = {
+    "device_type": "cisco_ios",
+    "host": "10.0.0.1",
+    "username": "admin",
+    "password": os.environ["NET_PASS"],
+}
+with ConnectHandler(**device) as conn:
+    version = conn.send_command("show version", use_genie=True)
+    conn.send_config_set(["vlan 20", "name USERS"])
+    conn.save_config()
+```
+`send_command` runs a show command. `send_config_set` enters config mode for you and leaves afterwards. `use_genie=True` returns parsed data instead of raw text.
+# Write changes that are safe to repeat
+Good automation is **idempotent**. Read first, compare and only send the difference.
+```python
+def vlan_changes(current, desired):
+    """Both are {vlan_id: name}. Return what to add and remove."""
+    add = {v: n for v, n in desired.items() if current.get(v) != n}
+    remove = [v for v in current if v not in desired]
+    return add, remove
+```
+Run it twice and the second run should change nothing. That is also how you find drift.
+For OSPF and ACL lines, let Python work out the wildcard: `ipaddress.ip_network("10.1.0.0/16").hostmask` is `0.0.255.255`.
+!trap Never remove the ACL that protects your own SSH session. Build a new one, apply it, test a new login and only then delete the old one.
+!tip For many devices use `concurrent.futures.ThreadPoolExecutor`. Network calls mostly wait, so threads help even with Python's global lock.
+
+@@ 2.7 | 2.7 | From YANG model to YAML or JSON | 12
+~ A small set of rules turns a tree into a payload.
+# Read the tree
+`pyang -f tree` draws a model. This is part of the real IOS XE VLAN model:
+```text pyang -f tree
+module: Cisco-IOS-XE-native
+  +--rw native
+     +--rw vlan
+        +--rw ios-vlan:vlan-list* [id]
+           +--rw ios-vlan:id          uint16
+           +--rw ios-vlan:name?       string
+           +--rw ios-vlan:shutdown?   empty
+```
+- `rw` is configuration, `ro` is state you can only read.
+- `*` means many (list or leaf-list). `[id]` is the list key.
+- `?` means optional. `!` marks a presence container.
+# Five conversion rules (RFC 7951)
+1. The top node is written `module-name:node`.
+2. Add a prefix again only when the **module changes** below that.
+3. A list is always an **array**, even with one entry.
+4. A leaf of type `empty` is written `[null]`.
+5. 64-bit integers and decimal64 are written as **strings**. Smaller integers are numbers.
+```json vlan.json
+{
+  "Cisco-IOS-XE-native:vlan": {
+    "Cisco-IOS-XE-vlan:vlan-list": [
+      { "id": 20, "name": "USERS" },
+      { "id": 30, "name": "VOICE", "shutdown": [null] }
+    ]
+  }
+}
+```
+`vlan` belongs to the native module. `vlan-list` is added by the VLAN module, so the prefix changes there. `id` and `name` are in that same module, so they need no prefix.
+!trap The prefix in JSON is the full **module name**, such as `Cisco-IOS-XE-vlan`, not the short prefix `ios-vlan` that the tree shows.
+# The same data as YAML
+```yaml vlan.yml
+Cisco-IOS-XE-native:vlan:
+  Cisco-IOS-XE-vlan:vlan-list:
+    - id: 20
+      name: USERS
+    - id: 30
+      name: VOICE
+      shutdown: [null]
+```
+# A standard model with an augment
+`ietf-ip` augments `ietf-interfaces` with addresses. Note where the prefix appears.
+```json loopback.json
+{
+  "ietf-interfaces:interface": {
+    "name": "Loopback10",
+    "type": "iana-if-type:softwareLoopback",
+    "enabled": true,
+    "ietf-ip:ipv4": {
+      "address": [
+        { "ip": "10.10.10.10", "netmask": "255.255.255.255" }
+      ]
+    }
+  }
+}
+```
+`type` is an **identityref**, so its value also carries a module name. If you leave out `type`, IOS XE rejects the new interface because the leaf is mandatory.
+
+@@ 1.3 | 1.3 | RESTCONF step by step | 14
+~ REST rules, YANG names.
+# Build the URL
+```text
+https://<host>/restconf/data/<module>:<container>/<list>=<key>/<leaf>
+```
+So Loopback10 is `/restconf/data/ietf-interfaces:interfaces/interface=Loopback10`. Special characters in a key must be percent-encoded: `GigabitEthernet1/0/5` becomes `GigabitEthernet1%2F0%2F5`. Two keys are separated by a comma.
+- `/restconf/data` holds configuration and state.
+- `/restconf/operations` runs RPCs. A change reaches only the running config, so save it with a POST to `/restconf/operations/cisco-ia:save-config`.
+- `/.well-known/host-meta` tells you where the RESTCONF root is.
+# Headers
+Use `application/yang-data+json` (or `+xml`) for both `Accept` and `Content-Type`. Plain `application/json` is a frequent wrong answer.
+# Methods map to edits
+| Method | Target | Effect | Success |
+| GET | Resource | Read | 200 |
+| POST | The **parent** | Create a child, 409 if it exists | 201 |
+| PUT | The resource itself | Create or **replace** | 201 or 204 |
+| PATCH | The resource itself | **Merge** | 200 or 204 |
+| DELETE | The resource itself | Remove | 204 |
+!trap PUT replaces everything in the target. If you PUT an interface with only a description, you wipe its IP address. Use PATCH for a small change.
+# Useful query parameters
+- `?content=config` or `?content=nonconfig` splits configuration from state.
+- `?depth=2` limits how deep the reply goes.
+- `?fields=interface(name;enabled)` returns only those leaves.
+# A complete change
+```python
+import os
+import requests
+
+BASE = "https://10.0.0.1/restconf/data"
+HEADERS = {
+    "Accept": "application/yang-data+json",
+    "Content-Type": "application/yang-data+json",
+}
+s = requests.Session()
+s.auth = (os.environ["NET_USER"], os.environ["NET_PASS"])
+s.headers.update(HEADERS)
+s.verify = "/etc/ssl/corp-ca.pem"
+
+payload = {
+    "Cisco-IOS-XE-native:vlan": {
+        "Cisco-IOS-XE-vlan:vlan-list": [{"id": 20, "name": "USERS"}]
+    }
+}
+r = s.patch(f"{BASE}/Cisco-IOS-XE-native:native/vlan", json=payload, timeout=10)
+r.raise_for_status()
+```
+The body names the **target** of the PATCH, here `vlan`, with its module.
+# OSPF and assets the same way
+```json PATCH .../native/router/Cisco-IOS-XE-ospf:router-ospf
+{
+  "Cisco-IOS-XE-ospf:router-ospf": {
+    "ospf": {
+      "process-id": [
+        {
+          "id": 1,
+          "router-id": "1.1.1.1",
+          "network": [
+            { "ip": "10.1.0.0", "wildcard": "0.0.255.255", "area": 0 }
+          ]
+        }
+      ]
+    }
+  }
+}
+```
+For assets, GET `/restconf/data/Cisco-IOS-XE-device-hardware-oper:device-hardware-data`. It returns part numbers and serial numbers, and it is read-only.
+# When it fails
+RESTCONF returns an `errors` object. Read `error-tag` and `error-message`.
+| You see | Usually means |
+| 400 `malformed-message` or `unknown-element` | Wrong name or missing module prefix |
+| 401 | Bad credentials or no privilege 15 |
+| 404 on every path | `restconf` is not configured |
+| 409 `data-exists` | You used POST on something that is there |
+| 415 | Wrong `Content-Type` |
+
+@@ 1.1 | 1.1 | Ansible for network devices | 16
+~ Agentless, readable and idempotent when you use the right modules.
+# The moving parts
+- **Inventory** lists hosts and groups.
+- **Playbook** holds plays. A play maps hosts to **tasks**.
+- **Module** does one job, for example `cisco.ios.ios_vlans`.
+- **Collection** packages modules. Install with `ansible-galaxy collection install cisco.ios`.
+- **Role** is a reusable folder of tasks, templates and defaults.
+Ansible is **agentless**. For network gear the module runs on the control node and talks to the device over SSH, NETCONF or HTTPS.
+# Inventory with the right connection
+```yaml inventory.yml
+all:
+  children:
+    switches:
+      hosts:
+        sw1:
+          ansible_host: 10.0.0.11
+        sw2:
+          ansible_host: 10.0.0.12
+      vars:
+        ansible_connection: ansible.netcommon.network_cli
+        ansible_network_os: cisco.ios.ios
+        ansible_user: automation
+        ansible_password: "{{ vault_password }}"
+```
+| Connection | Used for |
+| `ansible.netcommon.network_cli` | CLI over SSH |
+| `ansible.netcommon.netconf` | NETCONF |
+| `ansible.netcommon.httpapi` | REST and RESTCONF |
+!trap With `ansible_connection: ssh` on a switch, Ansible tries to copy Python to it and fails. Network devices need `network_cli`.
+# Resource modules do the five jobs
+```yaml site.yml
+- name: Configure access layer
+  hosts: switches
+  gather_facts: false
+  tasks:
+    - name: VLANs
+      cisco.ios.ios_vlans:
+        config:
+          - vlan_id: 20
+            name: USERS
+            state: active
+        state: merged
+
+    - name: Routed interface
+      cisco.ios.ios_l3_interfaces:
+        config:
+          - name: GigabitEthernet1/0/1
+            ipv4:
+              - address: 10.1.1.1/24
+        state: replaced
+
+    - name: OSPF
+      cisco.ios.ios_ospfv2:
+        config:
+          processes:
+            - process_id: 1
+              router_id: 1.1.1.1
+              network:
+                - address: 10.1.0.0
+                  wildcard_bits: 0.0.255.255
+                  area: 0
+        state: merged
+
+    - name: ACL
+      cisco.ios.ios_acls:
+        config:
+          - afi: ipv4
+            acls:
+              - name: MGMT-IN
+                acl_type: extended
+                aces:
+                  - sequence: 10
+                    grant: permit
+                    protocol: tcp
+                    source:
+                      address: 10.10.0.0
+                      wildcard_bits: 0.0.255.255
+                    destination:
+                      any: true
+                      port_protocol:
+                        eq: "22"
+        state: merged
+```
+# State decides what happens to the rest
+| State | What it does |
+| `merged` | Adds or updates. Leaves everything else alone |
+| `replaced` | Replaces the listed items only |
+| `overridden` | Makes the device match exactly. **Removes** items you did not list |
+| `deleted` | Removes the listed config |
+| `gathered` | Reads the device into structured data |
+| `rendered` | Produces the CLI without touching a device |
+| `parsed` | Turns saved config text into data |
+!trap `overridden` on VLANs with one VLAN in your list deletes all the others. Know this one cold.
+!tip `ios_config` compares lines as text. An abbreviated line such as `int gi1/0/5` never matches the running config, so it is sent again on every run. Resource modules do not have this problem.
+# Assets, checks and secrets
+```yaml assets.yml
+- name: Collect asset data
+  hosts: switches
+  gather_facts: false
+  tasks:
+    - name: Read facts
+      cisco.ios.ios_facts:
+        gather_subset: [hardware]
+
+    - name: Save a record per device
+      ansible.builtin.copy:
+        content: "{{ {'host': inventory_hostname, 'model': ansible_net_model, 'serial': ansible_net_serialnum, 'version': ansible_net_version} | to_nice_json }}"
+        dest: "assets/{{ inventory_hostname }}.json"
+      delegate_to: localhost
+```
+- `--check` is a dry run. `--diff` shows what would change. Use both together.
+- `--limit sw1` targets one host. `--tags vlans` runs only tagged tasks.
+- `ansible-vault encrypt group_vars/all/vault.yml` protects secrets. Run with `--ask-vault-pass` or `--vault-password-file`.
+- **Handlers** run once at the end, and only if a task that notifies them changed something.
+- `register` saves a result, `when` adds a condition, `loop` repeats a task.
+# Variables and what wins
+Extra variables (`-e`) beat everything. Then, roughly: task vars, play vars, `host_vars`, `group_vars` and role **defaults** last. If a value is not what you expect, look for `-e` first.
+
+@@ 1.2 | 1.2 | Terraform for network infrastructure | 15
+~ Declare the end state and let the plan show the difference.
+# The workflow
+```bash
+terraform init      # download providers, set up the backend
+terraform fmt       # tidy formatting
+terraform validate  # check syntax, types and provider rules, no device contact
+terraform plan      # compare config, state and reality
+terraform apply     # make the change
+terraform destroy   # remove everything managed here
+```
+In a pipeline, use `terraform plan -out=tfplan` and then `terraform apply tfplan`. That applies exactly what was reviewed, with no prompt.
+# A real IOS XE example
+```hcl main.tf
+terraform {
+  required_providers {
+    iosxe = {
+      source  = "CiscoDevNet/iosxe"
+      version = ">= 0.5.0"
+    }
+  }
+}
+
+provider "iosxe" {
+  host     = "10.0.0.1"
+  username = var.username
+  password = var.password
+}
+
+variable "username" {
+  type = string
+}
+
+variable "password" {
+  type      = string
+  sensitive = true
+}
+
+resource "iosxe_vlan" "users" {
+  vlan_id = 20
+  name    = "USERS"
+}
+
+resource "iosxe_interface_vlan" "users" {
+  name              = iosxe_vlan.users.vlan_id
+  description       = "Users gateway"
+  ipv4_address      = "10.1.20.1"
+  ipv4_address_mask = "255.255.255.0"
+  shutdown          = false
+}
+
+resource "iosxe_ospf" "core" {
+  process_id = 1
+  router_id  = "1.1.1.1"
+  networks = [
+    {
+      ip       = "10.1.0.0"
+      wildcard = "0.0.255.255"
+      area     = "0"
+    }
+  ]
+}
+```
+Using `iosxe_vlan.users.vlan_id` in the interface creates an **implicit dependency**, so Terraform builds the VLAN first. Use `depends_on` only when there is no such reference.
+!tip Cisco publishes providers for IOS XE, ACI, Meraki, Catalyst Center, SD-WAN, ISE and CML. The IOS XE provider has changed transport over time: older releases used RESTCONF and current ones use NETCONF. Check the docs for your version.
+# Many of the same thing
+```hcl vlans.tf
+variable "vlans" {
+  type = map(string)
+  default = {
+    "20" = "USERS"
+    "30" = "VOICE"
+  }
+}
+
+resource "iosxe_vlan" "this" {
+  for_each = var.vlans
+  vlan_id  = each.key
+  name     = each.value
+}
+```
+`for_each` tracks items by **key**. `count` tracks them by **position**, so removing the first item of a `count` list shifts all the others and can rebuild them.
+# State is the heart of it
+State maps your code to real objects. It can contain **secrets in plain text**, even for variables marked `sensitive`, because `sensitive` only hides values in output.
+- Never commit `terraform.tfstate` to Git.
+- Teams use a **remote backend** with encryption and **locking**, so two people cannot apply at once.
+- `terraform import` brings an existing object under management. After that, plan should show no changes.
+- `terraform plan -refresh-only` shows drift without proposing changes.
+- Commit `.terraform.lock.hcl`. It pins provider versions.
+# Reading a plan
+| Symbol | Meaning |
+| `+` | Create |
+| `-` | Destroy |
+| `~` | Update in place |
+| `-/+` | Destroy, then create again |
+!trap Look for `-/+` with "forces replacement". On a live VLAN or interface that is an outage.
+# Assets with data sources
+A `data` block reads without managing. Use one to look up an existing device or tenant, and an `output` to publish it. Compare that with `resource`, which Terraform creates, changes and destroys.
+
+@@ 1.5 | 1.5 | Choosing the right approach | 10
+~ The exam describes a business. You pick the tool.
+# Three broad choices
+| Approach | Strengths | Weaknesses |
+| Infrastructure as code (Ansible, Terraform) | Repeatable, reviewed in Git, large community | Learning curve, state or inventory to look after |
+| Low-code or no-code (Cisco Workflows, controller GUIs, templates) | Fast start, little coding, visual | Harder to version, limited custom logic, possible lock-in |
+| Custom application (Python) | Any logic, any integration | You own the bugs, tests, security and staffing |
+# Ansible or Terraform
+| | Ansible | Terraform |
+| Style | Mostly procedural, tasks run in order | Declarative, order comes from dependencies |
+| State | No state file, reads the device | Keeps a state file |
+| Removing things | You must ask (`deleted`, `overridden`) | Delete the block and apply |
+| Best at | Config changes, day 2 jobs, existing networks | Creating and removing resources with a lifecycle |
+Many teams use both: Terraform to create the tenant, network or VM, then Ansible to configure and operate it.
+# Clues in the question
+- "The team has **no programming skills** and needs it this month": low-code or a controller workflow.
+- "Must see a **preview** and track the **lifecycle** of resources": Terraform.
+- "Hundreds of existing switches, SSH only, **no agent**": Ansible.
+- "Unusual business logic across four internal systems": custom Python.
+- "Must work across **several vendors**": OpenConfig models, or Ansible with vendor collections.
+- "Audit wants to know **who changed what**": anything in Git with a pipeline.
+# Weigh it like an engineer
+Ask about skills, scale, existing tools, how often it runs, what happens when it fails, support and cost over years. The best answer meets the stated requirement with the **least** complexity.
+!trap Do not choose custom code because it can do anything. If a supported module already does the job, the custom option is usually the wrong answer.
